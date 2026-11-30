@@ -7,6 +7,8 @@ const router = Router();
 
 // Leitura: qualquer usuário logado
 router.get("/", authMiddleware, massController.getMasses);
+router.get("/scale-rules", authMiddleware, massController.getScaleRules);
+router.put("/scale-rules", authMiddleware, adminMiddleware, massController.updateScaleRules);
 router.get("/:id/photo", authMiddleware, massController.getMassPhoto);
 
 // Upload de foto da equipe no dia da missa: servo(a) escalado(a) na missa ou ADMIN

@@ -1,6 +1,12 @@
 import { prisma } from "../config/database";
 import { SIGNUP_STATUS } from "../constants";
 import { getActiveScaleSuspension } from "./user.service";
+import {
+    checkMassLimitExemption,
+    computeReleaseInfoForMass,
+    getScaleRulesConfig,
+    toBrazilDateKey,
+} from "./scaleRules.service";
 
 /**
  * Promote the next person in line from RESERVE to CONFIRMED
@@ -41,13 +47,44 @@ export async function toggleSignup(userId: string, massId: string, isAdmin: bool
         throw new Error("Missa não encontrada");
     }
 
+    const now = new Date();
+    const rules = await getScaleRulesConfig();
+    const manuallyClosedSet = new Set(rules.manuallyClosedMassIds || []);
+    const { releaseDate, weekCycleKey: targetWeekCycleKey } = computeReleaseInfoForMass(mass.date, rules);
+
+    const isAutoOpenedNow =
+        mass.date >= now &&
+        !mass.open &&
+        rules.autoReleaseEnabled &&
+        !manuallyClosedSet.has(mass.id) &&
+        now >= releaseDate;
+
+    if (isAutoOpenedNow) {
+        await prisma.mass.update({ where: { id: mass.id }, data: { open: true } }).catch(() => {});
+    }
+
+    const isEffectivelyOpen = mass.open || isAutoOpenedNow;
+
     // Check if mass is open for signups (bypass for ADMIN)
-    if (!mass.open && !isAdmin) {
+    if (!isEffectivelyOpen && !isAdmin) {
+        if (rules.autoReleaseEnabled && !manuallyClosedSet.has(mass.id) && now < releaseDate) {
+            const relDay = releaseDate.toLocaleDateString("pt-BR", {
+                timeZone: "America/Sao_Paulo",
+                day: "2-digit",
+                month: "2-digit",
+            });
+            const relTime = releaseDate.toLocaleTimeString("pt-BR", {
+                timeZone: "America/Sao_Paulo",
+                hour: "2-digit",
+                minute: "2-digit",
+            });
+            throw new Error(`Inscrições para esta semana abrem automaticamente em ${relDay} às ${relTime}.`);
+        }
         throw new Error("Inscrições fechadas para esta missa.");
     }
 
     // Check deadline (bypass for ADMIN)
-    if (mass.deadline && new Date() > mass.deadline && !isAdmin) {
+    if (mass.deadline && now > mass.deadline && !isAdmin) {
         throw new Error("Prazo de inscrição encerrado.");
     }
 
@@ -68,6 +105,10 @@ export async function toggleSignup(userId: string, massId: string, isAdmin: bool
     }
 
     // SCENARIO B: JOIN (create signup)
+    const confirmedCount = mass.signups.filter(
+        (s) => s.status === SIGNUP_STATUS.CONFIRMED
+    ).length;
+
     if (!isAdmin) {
         const suspension = await getActiveScaleSuspension(userId, mass.date);
         if (suspension) {
@@ -76,16 +117,86 @@ export async function toggleSignup(userId: string, massId: string, isAdmin: bool
                 `Você está suspenso(a) de pegar escalas até ${untilBr}${suspension.reason ? ` (${suspension.reason})` : ""}. Seu acesso ao aplicativo continua normal.`
             );
         }
-    }
 
-    const confirmedCount = mass.signups.filter(
-        (s) => s.status === SIGNUP_STATUS.CONFIRMED
-    ).length;
+        // Verifica limites mensais (6) e semanais (2), respeitando exceções litúrgicas e repescagem de 24h
+        if (rules.limitsEnabled) {
+            const exemptInfo = checkMassLimitExemption(mass.date, rules);
+            const hoursUntilMass = (mass.date.getTime() - now.getTime()) / (1000 * 60 * 60);
+            const isLastMinuteUnlock =
+                rules.lastMinuteUnlockHours > 0 &&
+                hoursUntilMass <= rules.lastMinuteUnlockHours &&
+                confirmedCount < mass.maxServers;
+
+            if (!exemptInfo.exempt && !isLastMinuteUnlock) {
+                const targetYmd = toBrazilDateKey(mass.date);
+                const targetYm = targetYmd.slice(0, 7); // "YYYY-MM"
+                const [tYear, tMonth] = targetYm.split("-").map(Number);
+
+                // Janela de busca com margem de 10 dias antes e depois do mês para cobrir ciclos semanais cruzando meses
+                const rangeStart = new Date(Date.UTC(tYear, tMonth - 1, 1, 0, 0, 0) - 10 * 24 * 3600 * 1000);
+                const rangeEnd = new Date(Date.UTC(tYear, tMonth, 1, 0, 0, 0) + 10 * 24 * 3600 * 1000);
+
+                const mySignups = await prisma.signup.findMany({
+                    where: {
+                        userId,
+                        status: SIGNUP_STATUS.CONFIRMED,
+                        isSubstitution: false,
+                        mass: {
+                            date: { gte: rangeStart, lte: rangeEnd },
+                        },
+                    },
+                    include: {
+                        mass: {
+                            select: { id: true, date: true, name: true },
+                        },
+                    },
+                });
+
+                let weeklyCount = 0;
+                let monthlyCount = 0;
+
+                for (const s of mySignups) {
+                    if (!s.mass || s.mass.name?.includes("Ajuste de Pontos")) continue;
+                    // Missas da Semana Santa e do Novenário (30/08 a 08/09) não consomem o limite regular
+                    if (checkMassLimitExemption(s.mass.date, rules).exempt) continue;
+
+                    const sYmd = toBrazilDateKey(s.mass.date);
+                    if (sYmd.slice(0, 7) === targetYm) {
+                        monthlyCount += 1;
+                    }
+                    const { weekCycleKey: sWeekKey } = computeReleaseInfoForMass(s.mass.date, rules);
+                    if (sWeekKey === targetWeekCycleKey) {
+                        weeklyCount += 1;
+                    }
+                }
+
+                const unlockHint =
+                    rules.lastMinuteUnlockHours > 0
+                        ? ` Se ainda sobrar vaga faltando ${rules.lastMinuteUnlockHours}h para a missa, a inscrição será liberada automaticamente!`
+                        : "";
+
+                if (weeklyCount >= rules.weeklyLimit) {
+                    throw new Error(
+                        `Limite semanal atingido (${weeklyCount}/${rules.weeklyLimit} escalas nesta semana).${unlockHint}`
+                    );
+                }
+
+                if (monthlyCount >= rules.monthlyLimit) {
+                    throw new Error(
+                        `Limite mensal atingido (${monthlyCount}/${rules.monthlyLimit} escalas neste mês).${unlockHint}`
+                    );
+                }
+            }
+        }
+    }
 
     let newStatus: "CONFIRMADO" | "RESERVA" = SIGNUP_STATUS.CONFIRMED;
     let message = "Signup confirmed successfully!";
 
     if (confirmedCount >= mass.maxServers) {
+        if (!isAdmin && !rules.reserveEnabled) {
+            throw new Error("Todas as vagas desta missa já foram preenchidas.");
+        }
         newStatus = SIGNUP_STATUS.RESERVE;
         message = "Slots full. You are on the reserve list.";
     }

@@ -44,6 +44,8 @@ import {
   uploadMassPhoto,
   getMassPhoto,
   downloadMassPhotoFile,
+  getScaleRules,
+  ScaleRulesConfig,
 } from "../services/api/mass.service";
 import {
   getOfflinePhotoQueue,
@@ -130,6 +132,18 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
 
   const [showWinnerModal, setShowWinnerModal] = useState(false);
   const [pendingPrize, setPendingPrize] = useState<MyPendingPrizeResponse | null>(null);
+  const [scaleRules, setScaleRules] = useState<ScaleRulesConfig>({
+    autoReleaseEnabled: true,
+    releaseDayOfWeek: 1,
+    releaseTime: "19:00",
+    reserveEnabled: false,
+    limitsEnabled: true,
+    monthlyLimit: 6,
+    weeklyLimit: 2,
+    lastMinuteUnlockHours: 24,
+    exemptHolyWeek: true,
+    exemptNovenario: true,
+  });
 
   // Confirm modal state
   const [confirmState, setConfirmState] = useState<{ message: string; onConfirm: () => void } | null>(null);
@@ -171,6 +185,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
         localStorage.setItem("servas_notices_cache_v1", JSON.stringify(res.data));
       } catch { }
     });
+    getScaleRules().then(setScaleRules).catch(() => { });
     loadSwapRequests();
     loadUnreadNotifications();
     getMyUnavailabilities()
@@ -657,7 +672,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
             }
           }
         })
-        .catch(() => {});
+        .catch(() => { });
     };
 
     checkPendingBalloon();
@@ -678,14 +693,14 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
   const handleBalloonClaimed = (claim: PrizeClaimRecord) => {
     try {
       localStorage.setItem(`winner_claim_seen_${claim.ymKey}_${user.id}`, "true");
-    } catch {}
+    } catch { }
     setPendingPrize((prev) =>
       prev
         ? {
-            ...prev,
-            alreadyClaimed: true,
-            claim,
-          }
+          ...prev,
+          alreadyClaimed: true,
+          claim,
+        }
         : prev
     );
   };
@@ -694,7 +709,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
     if (pendingPrize?.claim?.ymKey) {
       try {
         localStorage.setItem(`winner_claim_seen_${pendingPrize.claim.ymKey}_${user.id}`, "true");
-      } catch {}
+      } catch { }
     }
     setShowWinnerModal(false);
   };
@@ -873,6 +888,89 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
     if (deadline) return new Date(deadline) < now;
     const massD = new Date(massDate);
     return massD < now;
+  };
+
+  // Atualiza automaticamente a tela no segundo exato em que uma abertura semanal agendada chega (ex: Seg 19:00)
+  useEffect(() => {
+    const nowMs = Date.now();
+    let nearestOpenMs = Infinity;
+    for (const m of masses) {
+      if (!m.open && m.scheduledOpenAt) {
+        const t = new Date(m.scheduledOpenAt).getTime();
+        if (!isNaN(t) && t > nowMs && t < nearestOpenMs) {
+          nearestOpenMs = t;
+        }
+      }
+    }
+    const diff = nearestOpenMs - nowMs;
+    if (diff > 0 && diff <= 12 * 3600 * 1000) {
+      const timer = setTimeout(() => {
+        if (onUpdate) onUpdate();
+      }, diff + 400);
+      return () => clearTimeout(timer);
+    }
+  }, [masses, onUpdate]);
+
+  // Contagem de escalas confirmadas regulares (não-substituição e fora de Semana Santa / Novenário) por semana e mês
+  const myQuotaUsage = useMemo(() => {
+    const byMonth: Record<string, number> = {};
+    const byWeek: Record<string, number> = {};
+    for (const m of masses) {
+      if (m.name?.includes("Ajuste de Pontos") || m.limitExemptReason) continue;
+      const myConf = m.signups?.find(
+        (s) => s.userId === user.id && (s as any).status !== "RESERVA" && !s.isSubstitution
+      );
+      if (!myConf) continue;
+      const ymKey = new Date(m.date).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }).slice(0, 7);
+      byMonth[ymKey] = (byMonth[ymKey] || 0) + 1;
+      if (m.weekCycleKey) {
+        byWeek[m.weekCycleKey] = (byWeek[m.weekCycleKey] || 0) + 1;
+      }
+    }
+    return { byMonth, byWeek };
+  }, [masses, user.id]);
+
+  const formatScheduledOpenLabel = (iso?: string | null): string => {
+    if (!iso) return "EM BREVE";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "EM BREVE";
+    const wk = d
+      .toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "short" })
+      .replace(".", "")
+      .toUpperCase();
+    const dm = d.toLocaleDateString("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+      day: "2-digit",
+      month: "2-digit",
+    });
+    const hm = d.toLocaleTimeString("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    return `🔒 ABRE ${wk} ${dm} ÀS ${hm}`;
+  };
+
+  const getMassLimitBlockLabel = (mass: Mass, vagasRestantes: number): string | null => {
+    if (!scaleRules.limitsEnabled || mass.limitExemptReason) return null;
+    const hoursUntil = (new Date(mass.date).getTime() - Date.now()) / (1000 * 60 * 60);
+    if (
+      scaleRules.lastMinuteUnlockHours > 0 &&
+      hoursUntil <= scaleRules.lastMinuteUnlockHours &&
+      vagasRestantes > 0
+    ) {
+      return null;
+    }
+    const ymKey = new Date(mass.date).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }).slice(0, 7);
+    const wCount = mass.weekCycleKey ? myQuotaUsage.byWeek[mass.weekCycleKey] || 0 : 0;
+    const mCount = myQuotaUsage.byMonth[ymKey] || 0;
+    if (wCount >= scaleRules.weeklyLimit) {
+      return `LIMITE SEMANAL (${wCount}/${scaleRules.weeklyLimit})`;
+    }
+    if (mCount >= scaleRules.monthlyLimit) {
+      return `LIMITE MENSAL (${mCount}/${scaleRules.monthlyLimit})`;
+    }
+    return null;
   };
 
   const confirmedScore = useMemo(() => {
@@ -1977,276 +2075,11 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                       weekday: "long",
                     });
                     const hasSolemnity = group.masses.some((m) => m.isSolemnity);
-                    const isSingleMass = group.masses.length === 1;
-                    const singleMass = isSingleMass ? group.masses[0] : null;
+                    const exemptReason = group.masses.find((m) => m.limitExemptReason)?.limitExemptReason || null;
                     const groupTitle = group.masses.find((m) => m.name)?.name || weekdayLabel;
-
-                    if (isSingleMass && singleMass) {
-                      const mass = singleMass;
-                      const totalConfirmados = mass.signups ? mass.signups.filter((s: any) => s.status !== "RESERVA").length : 0;
-                      const vagasRestantes = mass.maxServers - totalConfirmados;
-                      const meuSignup = mass.signups.find((s) => s.userId === user.id);
-                      const jaEstouInscrita = !!meuSignup;
-                      const souReserva = (meuSignup as any)?.status === "RESERVA";
-                      const minhaFuncao = formatRole(meuSignup?.role, user.name, user.id);
-
-                      const isSundayDay = new Date(mass.date).getDay() === 0;
-                      const estaAberto = mass.open;
-                      const prazoEncerrado = checkStatus(mass.date, mass.deadline);
-                      const lotado = vagasRestantes <= 0;
-                      const mostrarFuncao = jaEstouInscrita;
-                      const botaoDesabilitado = prazoEncerrado || !estaAberto;
-                      const isInativa = prazoEncerrado;
-                      const isAvailable = estaAberto && !prazoEncerrado;
-
-                      let cardClass = "";
-                      if (isInativa) cardClass = "card-inactive";
-                      else if (isAvailable) cardClass = "mass-highlight";
-
-                      let highlightClass = "";
-                      if (mass.isSolemnity) highlightClass = "solemnity-card";
-                      else if (isSundayDay) highlightClass = "sunday-card";
-
-                      const myUnavForDay = myUnavailabilities.find((u) => u.date === group.dateKey);
-                      const isBlockedByUnav = !jaEstouInscrita && Boolean(myUnavForDay);
-                      const isBlockedBySuspension = !jaEstouInscrita && isSuspendedForDate(group.dateKey);
-                      const botaoDesabilitadoFinal = botaoDesabilitado || isBlockedByUnav || isBlockedBySuspension;
-
-                      let btnClass = "btn-servir";
-                      let btnText: React.ReactNode = <><Check size={16} strokeWidth={2.5} /> QUERO SERVIR</>;
-
-                      if (jaEstouInscrita) {
-                        if (botaoDesabilitado) {
-                          btnClass = "btn-disabled";
-                          btnText = "FECHADO";
-                        } else {
-                          btnClass = "btn-desistir";
-                          btnText = souReserva ? "SAIR DA RESERVA" : "DESISTIR";
-                        }
-                      } else if (isBlockedBySuspension && mySuspension) {
-                        const shortUntil = new Date(mySuspension.until + "T12:00:00").toLocaleDateString("pt-BR");
-                        btnClass = "btn-disabled";
-                        btnText = `🚫 SUSPENSO ATÉ ${shortUntil}`;
-                      } else if (isBlockedByUnav) {
-                        btnClass = "btn-disabled";
-                        btnText = `AUSENTE: ${myUnavForDay?.reason || "Indisponível"}`;
-                      } else if (!estaAberto) {
-                        btnClass = "btn-disabled";
-                        btnText = "EM BREVE";
-                      } else if (prazoEncerrado) {
-                        btnClass = "btn-disabled";
-                        btnText = "ENCERRADO";
-                      } else if (lotado) {
-                        btnClass = "btn-reserva";
-                        btnText = <><Hourglass size={16} /> FILA DE ESPERA</>;
-                      }
-
-                      const pts = mass.points !== undefined && mass.points !== null ? mass.points : getMassPoints(mass.date);
-
-                      return (
-                        <div
-                          key={group.dateKey}
-                          ref={(el) => {
-                            dayCardRefs.current[group.dateKey] = el;
-                          }}
-                          style={{
-                            flex: isMobile ? "0 0 calc(100vw - 36px)" : "0 0 auto",
-                            width: isMobile ? "calc(100vw - 36px)" : "100%",
-                            scrollSnapAlign: isMobile ? "center" : undefined,
-                            scrollSnapStop: isMobile ? "always" : undefined,
-                            boxSizing: "border-box",
-                          }}
-                        >
-                          <div
-                            className={`responsive-card ${cardClass} ${highlightClass}`}
-                            style={{
-                              width: "100%",
-                              minHeight: isMobile ? "340px" : undefined,
-                              margin: 0,
-                              minWidth: "auto",
-                              boxSizing: "border-box",
-                              justifyContent: "flex-start",
-                              position: "relative",
-                            }}
-                          >
-                            {mass.deadline && !prazoEncerrado && estaAberto && (
-                              <div style={{ position: "absolute", top: 15, right: 15, zIndex: 2 }}>
-                                <CountdownTimer deadline={mass.deadline} />
-                              </div>
-                            )}
-
-                            <div style={{ display: "flex", gap: "15px", alignItems: "flex-start", marginBottom: "20px" }}>
-                              <div className="pink-date-badge" style={mass.isSolemnity ? { background: "linear-gradient(180deg, #f59e0b 0%, #b45309 100%)", boxShadow: "0 4px 12px rgba(245, 158, 11, 0.4)" } : {}}>
-                                <span className="day">{dayNum}</span>
-                                <span className="month">{monthShort}</span>
-                              </div>
-
-                              <div style={{ flex: 1 }}>
-                                <h3 className="card-title">
-                                  {mass.name || weekdayLabel}
-                                </h3>
-                                {mass.local && (
-                                  <div style={{ fontSize: "0.85rem", color: theme.colors.textSecondary, fontWeight: "bold", marginBottom: "4px" }}>
-                                    📍 {mass.local}
-                                  </div>
-                                )}
-                                <div className="card-time">
-                                  <Clock size={16} color={theme.colors.primary} />
-                                  <span>
-                                    {new Date(mass.date).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}
-                                  </span>
-                                  <span style={{ color: "#b2bec3" }}>•</span>
-                                  <span style={{ textTransform: "capitalize" }}>{weekdayLabel}</span>
-                                </div>
-                                <div style={{ marginTop: "6px", display: "flex", gap: "6px", flexWrap: "wrap" }}>
-                                  <span
-                                    style={{
-                                      display: "inline-block",
-                                      fontSize: "0.68rem",
-                                      fontWeight: 800,
-                                      padding: "2px 7px",
-                                      borderRadius: "6px",
-                                      background: pts >= 2 ? "#FEF3C7" : "#F7F5F0",
-                                      color: pts >= 2 ? "#92400E" : "#5A4332",
-                                      border: `1px solid ${pts >= 2 ? "#FDE68A" : theme.colors.border}`,
-                                    }}
-                                  >
-                                    +{pts} {pts === 1 ? "ponto" : "pontos"}
-                                  </span>
-                                  {mass.isSolemnity && (
-                                    <span style={{ fontSize: "0.66rem", fontWeight: 800, padding: "2px 7px", borderRadius: "6px", background: "#FEF3C7", color: "#B45309" }}>
-                                      Solenidade
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-
-                            {mostrarFuncao && (
-                              <div className={`role-pill ${souReserva ? "reserva" : (!mass.published ? "pendente" : "")}`}>
-                                {souReserva ? (
-                                  <>
-                                    <Hourglass size={14} />
-                                    Fila de Espera
-                                  </>
-                                ) : mass.published ? (
-                                  <>
-                                    <User size={14} />
-                                    Função: {minhaFuncao}
-                                  </>
-                                ) : (
-                                  <>
-                                    <Clock size={14} />
-                                    Aguardando publicação
-                                  </>
-                                )}
-                              </div>
-                            )}
-
-                            <div style={{ height: "1px", background: theme.colors.borderLight, marginBottom: "15px", flexShrink: 0 }}></div>
-
-                            <div style={{ marginTop: "auto" }}>
-                              <div className="vagas-text">
-                                <User size={18} strokeWidth={2.5} color={theme.colors.textMain} />
-                                <strong>{totalConfirmados}</strong> <span>/ {mass.maxServers} vagas</span>
-                              </div>
-
-                              <button
-                                className={btnClass}
-                                onClick={() => onToggleSignup(mass.id)}
-                                disabled={botaoDesabilitadoFinal}
-                                style={
-                                  mass.isSolemnity && btnClass === "btn-servir"
-                                    ? {
-                                      background: "linear-gradient(135deg, #B45309 0%, #D97706 100%)",
-                                      color: "#FFFFFF",
-                                      boxShadow: "0 4px 12px rgba(217, 119, 6, 0.35)",
-                                      border: "1px solid #F59E0B",
-                                    }
-                                    : (isBlockedByUnav || isBlockedBySuspension)
-                                      ? { whiteSpace: "normal", lineHeight: 1.25 }
-                                      : undefined
-                                }
-                              >
-                                {btnText}
-                              </button>
-
-                              {jaEstouInscrita && !souReserva && meuSignup?.present && (
-                                <div
-                                  style={{
-                                    marginTop: "8px",
-                                    padding: "8px 10px",
-                                    borderRadius: "8px",
-                                    background: "#E8F5E9",
-                                    border: "1px solid #A5D6A7",
-                                    color: "#1B5E20",
-                                    fontWeight: "bold",
-                                    fontSize: "0.8rem",
-                                    display: "flex",
-                                    alignItems: "center",
-                                    justifyContent: "center",
-                                    gap: "6px",
-                                  }}
-                                >
-                                  <CheckCircle2 size={15} /> Presença Confirmada no Altar
-                                </div>
-                              )}
-
-                              {renderTeamPhotoSection(mass, jaEstouInscrita, souReserva)}
-
-                              {jaEstouInscrita && !souReserva && !prazoEncerrado && (() => {
-                                const mySignup = mass.signups.find(s => s.userId === user.id);
-                                const hasOpenRequest = swapRequests.some(sr => sr.signupId === mySignup?.id);
-                                return (
-                                  <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
-                                    <button
-                                      type="button"
-                                      onClick={() => setCalendarModalMass({ mass, roleLabel: minhaFuncao })}
-                                      style={{
-                                        flex: 1,
-                                        padding: "8px 6px",
-                                        borderRadius: "8px",
-                                        border: `1px solid ${theme.colors.border}`,
-                                        background: theme.colors.backgroundLight,
-                                        color: theme.colors.primary,
-                                        fontWeight: "bold",
-                                        cursor: "pointer",
-                                        fontSize: "0.76rem",
-                                        display: "flex",
-                                        alignItems: "center",
-                                        justifyContent: "center",
-                                        gap: "4px",
-                                      }}
-                                      title="Salvar na agenda do celular com alarme"
-                                    >
-                                      <CalendarPlus size={14} /> Agenda
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => mySignup && handleRequestSwap(mySignup.id)}
-                                      disabled={hasOpenRequest || swapLoading === mySignup?.id}
-                                      style={{
-                                        flex: 1.3,
-                                        padding: "8px 6px",
-                                        borderRadius: "8px",
-                                        border: `1px dashed ${theme.colors.warning}`,
-                                        background: hasOpenRequest ? theme.colors.warningLight : "transparent",
-                                        color: hasOpenRequest ? theme.colors.warningDark : theme.colors.warning,
-                                        fontWeight: "bold",
-                                        cursor: hasOpenRequest ? "default" : "pointer",
-                                        fontSize: "0.76rem",
-                                      }}
-                                    >
-                                      {hasOpenRequest ? "⏳ Aguardando..." : "↔ Substituição"}
-                                    </button>
-                                  </div>
-                                );
-                              })()}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    }
+                    const myConfirmedInDay = group.masses.some((m) =>
+                      m.signups?.some((s) => s.userId === user.id && (s as any).status !== "RESERVA")
+                    );
 
                     return (
                       <div
@@ -2259,26 +2092,32 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                           width: isMobile ? "calc(100vw - 36px)" : "100%",
                           scrollSnapAlign: isMobile ? "center" : undefined,
                           scrollSnapStop: isMobile ? "always" : undefined,
-                          background: "#ffffff",
-                          borderRadius: "16px",
-                          border: hasSolemnity ? "1.5px solid #D97706" : `1px solid ${theme.colors.border}`,
-                          boxShadow: hasSolemnity ? "0 6px 18px rgba(217, 119, 6, 0.14)" : theme.colors.shadowBase,
+                          background: "#FFFFFF",
+                          borderRadius: "18px",
+                          border: hasSolemnity
+                            ? "1.5px solid #D97706"
+                            : myConfirmedInDay
+                              ? "1.5px solid #B8925A"
+                              : `1px solid ${theme.colors.border}`,
+                          boxShadow: hasSolemnity
+                            ? "0 8px 24px rgba(217, 119, 6, 0.16)"
+                            : "0 6px 20px rgba(44, 26, 16, 0.07)",
                           overflow: "hidden",
                           display: "flex",
                           flexDirection: "column",
                           boxSizing: "border-box",
                         }}
                       >
-                        {/* CABEÇALHO DO DIA (com o nome da missa apenas no topo) */}
+                        {/* CABEÇALHO UNIFICADO DO DIA */}
                         <div
                           style={{
                             background: hasSolemnity
-                              ? "linear-gradient(135deg, #B45309 0%, #D97706 100%)"
-                              : "linear-gradient(135deg, #4A3222 0%, #5A3E2B 100%)",
+                              ? "linear-gradient(135deg, #92400E 0%, #D97706 100%)"
+                              : "linear-gradient(135deg, #3E2723 0%, #5A3E2B 100%)",
                             color: "#FDFBF7",
-                            padding: "12px 14px",
+                            padding: "14px 16px",
                             display: "flex",
-                            alignItems: "flex-start",
+                            alignItems: "center",
                             justifyContent: "space-between",
                             gap: "10px",
                           }}
@@ -2286,40 +2125,89 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                           <div style={{ display: "flex", alignItems: "center", gap: "12px", flex: 1, minWidth: 0 }}>
                             <div
                               style={{
-                                background: "rgba(255,255,255,0.16)",
-                                border: "1px solid rgba(230, 199, 134, 0.45)",
+                                background: "rgba(255,255,255,0.14)",
+                                border: "1px solid rgba(230, 199, 134, 0.55)",
                                 borderRadius: "12px",
-                                padding: "8px 13px",
-                                minWidth: "56px",
+                                padding: "7px 12px",
+                                minWidth: "54px",
                                 textAlign: "center",
                                 lineHeight: 1.05,
                                 flexShrink: 0,
                               }}
                             >
-                              <div style={{ fontSize: "1.45rem", fontWeight: 900, color: "#E6C786" }}>{dayNum}</div>
-                              <div style={{ fontSize: "0.72rem", fontWeight: 800, letterSpacing: "0.06em", marginTop: "2px" }}>{monthShort}</div>
+                              <div style={{ fontSize: "1.4rem", fontWeight: 900, color: "#E6C786" }}>{dayNum}</div>
+                              <div style={{ fontSize: "0.68rem", fontWeight: 800, letterSpacing: "0.06em", marginTop: "2px" }}>
+                                {monthShort}
+                              </div>
                             </div>
+
                             <div style={{ flex: 1, minWidth: 0 }}>
                               <div style={{ fontWeight: 800, fontSize: "0.98rem", lineHeight: 1.25, wordBreak: "break-word" }}>
                                 {groupTitle}
                               </div>
-                              <div style={{ fontSize: "0.75rem", opacity: 0.9, textTransform: "capitalize", marginTop: "3px" }}>
-                                {weekdayLabel} • {group.masses.length} missas neste dia
+                              <div
+                                style={{
+                                  fontSize: "0.75rem",
+                                  color: "rgba(253, 248, 240, 0.88)",
+                                  textTransform: "capitalize",
+                                  marginTop: "3px",
+                                  display: "flex",
+                                  alignItems: "center",
+                                  gap: "6px",
+                                  flexWrap: "wrap",
+                                }}
+                              >
+                                <span>
+                                  {weekdayLabel} • {group.masses.length} {group.masses.length === 1 ? "horário" : "horários"}
+                                </span>
+                                {exemptReason && (
+                                  <span
+                                    style={{
+                                      background: "rgba(254, 243, 199, 0.22)",
+                                      border: "1px solid rgba(253, 230, 138, 0.5)",
+                                      color: "#FDE68A",
+                                      padding: "1px 7px",
+                                      borderRadius: "999px",
+                                      fontSize: "0.66rem",
+                                      fontWeight: 800,
+                                      textTransform: "none",
+                                    }}
+                                  >
+                                    ✨ Sem limite de escalas
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </div>
+
                           {isMobile && (
-                            <span style={{ fontSize: "0.68rem", fontWeight: 700, opacity: 0.85, background: "rgba(0,0,0,0.2)", padding: "3px 8px", borderRadius: "10px", flexShrink: 0 }}>
+                            <span
+                              style={{
+                                fontSize: "0.68rem",
+                                fontWeight: 800,
+                                color: "#FDFBF7",
+                                background: "rgba(0,0,0,0.22)",
+                                border: "1px solid rgba(255,255,255,0.14)",
+                                padding: "3px 9px",
+                                borderRadius: "999px",
+                                flexShrink: 0,
+                              }}
+                            >
                               {groupIdx + 1}/{groupedMassesByDay.length}
                             </span>
                           )}
                         </div>
 
-                        {/* MISSAS DESTE DIA */}
+                        {/* HORÁRIOS DESTE DIA */}
                         <div style={{ display: "flex", flexDirection: "column" }}>
                           {group.masses.map((mass, mIdx) => {
-                            const totalConfirmados = mass.signups ? mass.signups.filter((s: any) => s.status !== "RESERVA").length : 0;
-                            const vagasRestantes = mass.maxServers - totalConfirmados;
+                            const totalConfirmados = mass.signups
+                              ? mass.signups.filter((s: any) => s.status !== "RESERVA").length
+                              : 0;
+                            const vagasRestantes = Math.max(0, mass.maxServers - totalConfirmados);
+                            const fillPct = mass.maxServers > 0
+                              ? Math.min(100, Math.round((totalConfirmados / mass.maxServers) * 100))
+                              : 100;
                             const meuSignup = mass.signups.find((s) => s.userId === user.id);
                             const jaEstouInscrita = !!meuSignup;
                             const souReserva = (meuSignup as any)?.status === "RESERVA";
@@ -2327,26 +2215,39 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
 
                             const estaAberto = mass.open;
                             const prazoEncerrado = checkStatus(mass.date, mass.deadline);
-                            const lotado = vagasRestantes <= 0;
-                            const mostrarFuncao = jaEstouInscrita;
+                            const lotado = totalConfirmados >= mass.maxServers;
                             const botaoDesabilitado = prazoEncerrado || !estaAberto;
                             const isInativa = prazoEncerrado;
 
                             const myUnavForDay = myUnavailabilities.find((u) => u.date === group.dateKey);
                             const isBlockedByUnav = !jaEstouInscrita && Boolean(myUnavForDay);
                             const isBlockedBySuspension = !jaEstouInscrita && isSuspendedForDate(group.dateKey);
-                            const botaoDesabilitadoFinal = botaoDesabilitado || isBlockedByUnav || isBlockedBySuspension;
+                            const limitBlockLabel = !jaEstouInscrita && estaAberto && !prazoEncerrado
+                              ? getMassLimitBlockLabel(mass, vagasRestantes)
+                              : null;
+                            const isBlockedByFullNoReserve =
+                              !jaEstouInscrita && lotado && !scaleRules.reserveEnabled;
+                            const botaoDesabilitadoFinal =
+                              botaoDesabilitado ||
+                              isBlockedByUnav ||
+                              isBlockedBySuspension ||
+                              Boolean(limitBlockLabel) ||
+                              isBlockedByFullNoReserve;
 
                             let btnClass = "btn-servir";
-                            let btnText: React.ReactNode = <><Check size={16} strokeWidth={2.5} /> QUERO SERVIR</>;
+                            let btnText: React.ReactNode = (
+                              <>
+                                <Check size={16} strokeWidth={2.5} /> QUERO SERVIR
+                              </>
+                            );
 
                             if (jaEstouInscrita) {
                               if (botaoDesabilitado) {
                                 btnClass = "btn-disabled";
-                                btnText = "FECHADO";
+                                btnText = "INSCRIÇÕES ENCERRADAS";
                               } else {
                                 btnClass = "btn-desistir";
-                                btnText = souReserva ? "SAIR DA RESERVA" : "DESISTIR";
+                                btnText = souReserva ? "SAIR DA FILA DE ESPERA" : "DESISTIR DA ESCALA";
                               }
                             } else if (isBlockedBySuspension && mySuspension) {
                               const shortUntil = new Date(mySuspension.until + "T12:00:00").toLocaleDateString("pt-BR");
@@ -2357,102 +2258,256 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                               btnText = `AUSENTE: ${myUnavForDay?.reason || "Indisponível"}`;
                             } else if (!estaAberto) {
                               btnClass = "btn-disabled";
-                              btnText = "EM BREVE";
+                              btnText = formatScheduledOpenLabel(mass.scheduledOpenAt);
                             } else if (prazoEncerrado) {
                               btnClass = "btn-disabled";
                               btnText = "ENCERRADO";
+                            } else if (lotado && !scaleRules.reserveEnabled) {
+                              btnClass = "btn-disabled";
+                              btnText = "VAGAS ESGOTADAS";
+                            } else if (limitBlockLabel) {
+                              btnClass = "btn-disabled";
+                              btnText = limitBlockLabel;
                             } else if (lotado) {
                               btnClass = "btn-reserva";
-                              btnText = <><Hourglass size={16} /> FILA DE ESPERA</>;
+                              btnText = (
+                                <>
+                                  <Hourglass size={16} /> ENTRAR NA FILA DE ESPERA
+                                </>
+                              );
                             }
 
-                            const pts = mass.points !== undefined && mass.points !== null ? mass.points : getMassPoints(mass.date);
+                            const pts =
+                              mass.points !== undefined && mass.points !== null
+                                ? mass.points
+                                : getMassPoints(mass.date);
                             const timeLabel = new Date(mass.date).toLocaleTimeString("pt-BR", {
                               timeZone: "America/Sao_Paulo",
                               hour: "2-digit",
                               minute: "2-digit",
                             });
 
+                            // Selo rápido de status no canto superior direito do horário
+                            let statusPill: { label: string; bg: string; color: string; border: string } | null = null;
+                            if (jaEstouInscrita && !souReserva) {
+                              statusPill = {
+                                label: "✓ Escalado(a)",
+                                bg: "#DCFCE7",
+                                color: "#166534",
+                                border: "#86EFAC",
+                              };
+                            } else if (jaEstouInscrita && souReserva) {
+                              statusPill = {
+                                label: "⏳ Na Reserva",
+                                bg: "#FEF3C7",
+                                color: "#92400E",
+                                border: "#FDE68A",
+                              };
+                            } else if (!estaAberto && !prazoEncerrado) {
+                              statusPill = {
+                                label: "🔒 Aguardando abertura",
+                                bg: "#F5EFE6",
+                                color: "#785A3C",
+                                border: "#E5DEC9",
+                              };
+                            } else if (!prazoEncerrado && !lotado) {
+                              statusPill = {
+                                label: `${vagasRestantes} ${vagasRestantes === 1 ? "vaga livre" : "vagas livres"}`,
+                                bg: "#F0FDF4",
+                                color: "#15803D",
+                                border: "#BBF7D0",
+                              };
+                            } else if (!prazoEncerrado && lotado) {
+                              statusPill = {
+                                label: "Vagas completas",
+                                bg: "#FFFBEB",
+                                color: "#B45309",
+                                border: "#FDE68A",
+                              };
+                            }
+
                             return (
                               <div
                                 key={mass.id}
                                 style={{
-                                  padding: "13px 14px",
-                                  borderTop: mIdx > 0 ? `2px dashed ${theme.colors.borderLight}` : "none",
-                                  background: isInativa ? "#FAF8F5" : "#ffffff",
-                                  opacity: isInativa ? 0.85 : 1,
+                                  padding: "16px",
+                                  borderTop: mIdx > 0 ? `1.5px solid ${theme.colors.borderLight}` : "none",
+                                  background: jaEstouInscrita && !souReserva
+                                    ? "linear-gradient(180deg, #FFFDF8 0%, #FFFFFF 100%)"
+                                    : isInativa
+                                      ? "#FAF8F5"
+                                      : "#FFFFFF",
+                                  opacity: isInativa ? 0.86 : 1,
                                   display: "flex",
                                   flexDirection: "column",
-                                  gap: "8px",
+                                  gap: "11px",
                                 }}
                               >
-                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "10px" }}>
-                                  <div style={{ flex: 1, minWidth: 0 }}>
-                                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginBottom: "4px" }}>
-                                      <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontWeight: 800, fontSize: "0.98rem", color: theme.colors.primary }}>
-                                        <Clock size={15} /> {timeLabel}
+                                {/* LINHA 1: HORÁRIO, LOCAL, PONTOS E STATUS */}
+                                <div
+                                  style={{
+                                    display: "flex",
+                                    justifyContent: "space-between",
+                                    alignItems: "flex-start",
+                                    gap: "8px",
+                                    flexWrap: "wrap",
+                                  }}
+                                >
+                                  <div style={{ display: "flex", alignItems: "center", gap: "7px", flexWrap: "wrap" }}>
+                                    <span
+                                      style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: "5px",
+                                        background: "#F5EFE6",
+                                        color: theme.colors.primary,
+                                        border: `1px solid ${theme.colors.border}`,
+                                        padding: "5px 11px",
+                                        borderRadius: "10px",
+                                        fontWeight: 900,
+                                        fontSize: "0.96rem",
+                                      }}
+                                    >
+                                      <Clock size={15} strokeWidth={2.5} /> {timeLabel}
+                                    </span>
+
+                                    {mass.local && (
+                                      <span
+                                        style={{
+                                          fontSize: "0.76rem",
+                                          fontWeight: 700,
+                                          color: theme.colors.textSecondary,
+                                          background: "#FAF8F5",
+                                          border: `1px solid ${theme.colors.borderLight}`,
+                                          padding: "4px 9px",
+                                          borderRadius: "8px",
+                                        }}
+                                      >
+                                        📍 {mass.local}
                                       </span>
+                                    )}
+
+                                    <span
+                                      style={{
+                                        fontSize: "0.7rem",
+                                        fontWeight: 800,
+                                        padding: "4px 8px",
+                                        borderRadius: "8px",
+                                        background: pts >= 2 ? "#FEF3C7" : "#F7F5F0",
+                                        color: pts >= 2 ? "#92400E" : "#5A4332",
+                                        border: `1px solid ${pts >= 2 ? "#FDE68A" : theme.colors.borderLight}`,
+                                      }}
+                                    >
+                                      +{pts} {pts === 1 ? "pt" : "pts"}
+                                    </span>
+
+                                    {mass.isSolemnity && (
                                       <span
                                         style={{
                                           fontSize: "0.68rem",
                                           fontWeight: 800,
-                                          padding: "2px 7px",
-                                          borderRadius: "6px",
-                                          background: pts >= 2 ? "#FEF3C7" : "#F7F5F0",
-                                          color: pts >= 2 ? "#92400E" : "#5A4332",
-                                          border: `1px solid ${pts >= 2 ? "#FDE68A" : theme.colors.border}`,
+                                          padding: "4px 8px",
+                                          borderRadius: "8px",
+                                          background: "#FEF3C7",
+                                          color: "#B45309",
+                                          border: "1px solid #FDE68A",
                                         }}
                                       >
-                                        +{pts} {pts === 1 ? "ponto" : "pontos"}
+                                        👑 Solenidade
                                       </span>
-                                      {mass.isSolemnity && (
-                                        <span style={{ fontSize: "0.66rem", fontWeight: 800, padding: "2px 7px", borderRadius: "6px", background: "#FEF3C7", color: "#B45309" }}>
-                                          Solenidade
-                                        </span>
-                                      )}
-                                    </div>
-                                    {mass.local && (
-                                      <div style={{ fontSize: "0.82rem", color: theme.colors.textSecondary, fontWeight: 700 }}>
-                                        📍 {mass.local}
-                                      </div>
                                     )}
                                   </div>
 
-                                  {mass.deadline && !prazoEncerrado && estaAberto && (
-                                    <div style={{ flexShrink: 0 }}>
+                                  <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+                                    {mass.deadline && !prazoEncerrado && estaAberto ? (
                                       <CountdownTimer deadline={mass.deadline} />
-                                    </div>
-                                  )}
-                                </div>
-
-                                {mostrarFuncao && (
-                                  <div className={`role-pill ${souReserva ? "reserva" : (!mass.published ? "pendente" : "")}`}>
-                                    {souReserva ? (
-                                      <>
-                                        <Hourglass size={14} />
-                                        Fila de Espera
-                                      </>
-                                    ) : mass.published ? (
-                                      <>
-                                        <User size={14} />
-                                        Função: {minhaFuncao}
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Clock size={14} />
-                                        Aguardando publicação
-                                      </>
-                                    )}
-                                  </div>
-                                )}
-
-                                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", flexWrap: "wrap" }}>
-                                  <div className="vagas-text" style={{ margin: 0 }}>
-                                    <User size={16} strokeWidth={2.5} color={theme.colors.textMain} />
-                                    <strong>{totalConfirmados}</strong> <span>/ {mass.maxServers} vagas</span>
+                                    ) : statusPill ? (
+                                      <span
+                                        style={{
+                                          fontSize: "0.7rem",
+                                          fontWeight: 800,
+                                          padding: "4px 9px",
+                                          borderRadius: "999px",
+                                          background: statusPill.bg,
+                                          color: statusPill.color,
+                                          border: `1px solid ${statusPill.border}`,
+                                          whiteSpace: "nowrap",
+                                        }}
+                                      >
+                                        {statusPill.label}
+                                      </span>
+                                    ) : null}
                                   </div>
                                 </div>
 
+                                {/* LINHA 2: BARRA VISUAL DE VAGAS */}
+                                <div
+                                  style={{
+                                    background: "#FAF8F5",
+                                    border: `1px solid ${theme.colors.borderLight}`,
+                                    borderRadius: "10px",
+                                    padding: "8px 11px",
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    gap: "6px",
+                                  }}
+                                >
+                                  <div
+                                    style={{
+                                      display: "flex",
+                                      justifyContent: "space-between",
+                                      alignItems: "center",
+                                      fontSize: "0.78rem",
+                                    }}
+                                  >
+                                    <span
+                                      style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: "5px",
+                                        color: theme.colors.textMain,
+                                        fontWeight: 700,
+                                      }}
+                                    >
+                                      <User size={14} strokeWidth={2.5} color={theme.colors.primary} />
+                                      <strong>{totalConfirmados}</strong> de <strong>{mass.maxServers}</strong> vagas preenchidas
+                                    </span>
+                                    <span
+                                      style={{
+                                        fontSize: "0.72rem",
+                                        fontWeight: 800,
+                                        color: lotado ? "#B45309" : "#166534",
+                                      }}
+                                    >
+                                      {lotado
+                                        ? "Completa"
+                                        : `Restam ${vagasRestantes}`}
+                                    </span>
+                                  </div>
+                                  <div
+                                    style={{
+                                      width: "100%",
+                                      height: "6px",
+                                      borderRadius: "999px",
+                                      background: "#EAE3D5",
+                                      overflow: "hidden",
+                                    }}
+                                  >
+                                    <div
+                                      style={{
+                                        width: `${fillPct}%`,
+                                        height: "100%",
+                                        borderRadius: "999px",
+                                        background: lotado
+                                          ? "linear-gradient(90deg, #B8925A 0%, #D97706 100%)"
+                                          : "linear-gradient(90deg, #4A3222 0%, #785A3C 100%)",
+                                        transition: "width 0.3s ease",
+                                      }}
+                                    />
+                                  </div>
+                                </div>
+
+                                {/* BOTÃO PRINCIPAL DE AÇÃO */}
                                 <button
                                   className={btnClass}
                                   onClick={() => onToggleSignup(mass.id)}
@@ -2460,12 +2515,12 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                   style={
                                     mass.isSolemnity && btnClass === "btn-servir"
                                       ? {
-                                        background: "linear-gradient(135deg, #B45309 0%, #D97706 100%)",
-                                        color: "#FFFFFF",
-                                        boxShadow: "0 4px 12px rgba(217, 119, 6, 0.35)",
-                                        border: "1px solid #F59E0B",
-                                      }
-                                      : (isBlockedByUnav || isBlockedBySuspension)
+                                          background: "linear-gradient(135deg, #B45309 0%, #D97706 100%)",
+                                          color: "#FFFFFF",
+                                          boxShadow: "0 4px 12px rgba(217, 119, 6, 0.35)",
+                                          border: "1px solid #F59E0B",
+                                        }
+                                      : isBlockedByUnav || isBlockedBySuspension || Boolean(limitBlockLabel)
                                         ? { whiteSpace: "normal", lineHeight: 1.25 }
                                         : undefined
                                   }
@@ -2473,15 +2528,21 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                   {btnText}
                                 </button>
 
+                                {limitBlockLabel && scaleRules.lastMinuteUnlockHours > 0 && vagasRestantes > 0 && (
+                                  <div style={{ fontSize: "0.7rem", color: "#8C7360", textAlign: "center", marginTop: "-4px" }}>
+                                    💡 Se ainda sobrar vaga faltando {scaleRules.lastMinuteUnlockHours}h para a missa, a inscrição libera automaticamente.
+                                  </div>
+                                )}
+
                                 {jaEstouInscrita && !souReserva && meuSignup?.present && (
                                   <div
                                     style={{
                                       padding: "8px 10px",
-                                      borderRadius: "8px",
-                                      background: "#E8F5E9",
-                                      border: "1px solid #A5D6A7",
-                                      color: "#1B5E20",
-                                      fontWeight: "bold",
+                                      borderRadius: "10px",
+                                      background: "#ECFDF5",
+                                      border: "1px solid #A7F3D0",
+                                      color: "#166534",
+                                      fontWeight: 800,
                                       fontSize: "0.8rem",
                                       display: "flex",
                                       alignItems: "center",
@@ -2496,8 +2557,8 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                 {renderTeamPhotoSection(mass, jaEstouInscrita, souReserva)}
 
                                 {jaEstouInscrita && !souReserva && !prazoEncerrado && (() => {
-                                  const mySignup = mass.signups.find(s => s.userId === user.id);
-                                  const hasOpenRequest = swapRequests.some(sr => sr.signupId === mySignup?.id);
+                                  const mySignup = mass.signups.find((s) => s.userId === user.id);
+                                  const hasOpenRequest = swapRequests.some((sr) => sr.signupId === mySignup?.id);
                                   return (
                                     <div style={{ display: "flex", gap: "8px" }}>
                                       <button
@@ -2505,40 +2566,40 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                         onClick={() => setCalendarModalMass({ mass, roleLabel: minhaFuncao })}
                                         style={{
                                           flex: 1,
-                                          padding: "8px 6px",
-                                          borderRadius: "8px",
+                                          padding: "9px 8px",
+                                          borderRadius: "10px",
                                           border: `1px solid ${theme.colors.border}`,
-                                          background: theme.colors.backgroundLight,
+                                          background: "#FAF8F5",
                                           color: theme.colors.primary,
-                                          fontWeight: "bold",
+                                          fontWeight: 800,
                                           cursor: "pointer",
                                           fontSize: "0.76rem",
                                           display: "flex",
                                           alignItems: "center",
                                           justifyContent: "center",
-                                          gap: "4px",
+                                          gap: "5px",
                                         }}
                                         title="Salvar na agenda do celular com alarme"
                                       >
-                                        <CalendarPlus size={14} /> Agenda
+                                        <CalendarPlus size={14} /> Salvar na Agenda
                                       </button>
                                       <button
                                         type="button"
                                         onClick={() => mySignup && handleRequestSwap(mySignup.id)}
                                         disabled={hasOpenRequest || swapLoading === mySignup?.id}
                                         style={{
-                                          flex: 1.3,
-                                          padding: "8px 6px",
-                                          borderRadius: "8px",
+                                          flex: 1.25,
+                                          padding: "9px 8px",
+                                          borderRadius: "10px",
                                           border: `1px dashed ${theme.colors.warning}`,
-                                          background: hasOpenRequest ? theme.colors.warningLight : "transparent",
+                                          background: hasOpenRequest ? theme.colors.warningLight : "#FFFDF9",
                                           color: hasOpenRequest ? theme.colors.warningDark : theme.colors.warning,
-                                          fontWeight: "bold",
+                                          fontWeight: 800,
                                           cursor: hasOpenRequest ? "default" : "pointer",
                                           fontSize: "0.76rem",
                                         }}
                                       >
-                                        {hasOpenRequest ? "⏳ Aguardando..." : "↔ Substituição"}
+                                        {hasOpenRequest ? "⏳ Aguardando colega..." : "↔ Pedir Substituição"}
                                       </button>
                                     </div>
                                   );

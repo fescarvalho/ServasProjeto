@@ -48,6 +48,9 @@ export interface Mass {
   deadline?: string;
   published: boolean;
   open: boolean;
+  scheduledOpenAt?: string | null;
+  weekCycleKey?: string;
+  limitExemptReason?: string | null;
   isSolemnity?: boolean;
   points?: number; // <-- Adicionado para override manual
   hasPhoto?: boolean;

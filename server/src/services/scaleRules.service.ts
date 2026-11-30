@@ -1,0 +1,240 @@
+import { prisma } from "../config/database";
+
+const SCALE_RULES_PREFIX = "__SYS_SCALE_RULES__:";
+const RULES_CACHE_TTL_MS = 15 * 1000;
+
+export interface ScaleRulesConfig {
+    autoReleaseEnabled: boolean;
+    releaseDayOfWeek: number; // 0 = Domingo, 1 = Segunda, ..., 6 = Sábado
+    releaseTime: string; // "HH:MM" (fuso America/Sao_Paulo)
+    reserveEnabled: boolean; // Fila de espera / cadastro de reserva (desativado temporariamente por padrão)
+    limitsEnabled: boolean;
+    monthlyLimit: number; // padrão: 6
+    weeklyLimit: number; // padrão: 2
+    lastMinuteUnlockHours: number; // padrão: 24 (libera vagas ociosas 24h antes)
+    exemptHolyWeek: boolean; // Semana Santa (Domingo de Ramos até Domingo de Páscoa)
+    exemptNovenario: boolean; // Novenário da Padroeira (30/08 até 08/09)
+    manuallyClosedMassIds: string[]; // Missas fechadas manualmente pelo Admin após abertura
+}
+
+export const DEFAULT_SCALE_RULES: ScaleRulesConfig = {
+    autoReleaseEnabled: true,
+    releaseDayOfWeek: 1, // Segunda-feira
+    releaseTime: "19:00", // 19h00
+    reserveEnabled: false, // Desativado temporariamente conforme solicitação da coordenação
+    limitsEnabled: true,
+    monthlyLimit: 6,
+    weeklyLimit: 2,
+    lastMinuteUnlockHours: 24,
+    exemptHolyWeek: true,
+    exemptNovenario: true,
+    manuallyClosedMassIds: [],
+};
+
+let cachedRules: ScaleRulesConfig | null = null;
+let cachedRulesExpiresAt = 0;
+
+export function invalidateScaleRulesCache(): void {
+    cachedRules = null;
+    cachedRulesExpiresAt = 0;
+}
+
+function sanitizeRules(raw: any): ScaleRulesConfig {
+    const day = Number(raw?.releaseDayOfWeek);
+    const timeStr = typeof raw?.releaseTime === "string" && /^\d{2}:\d{2}$/.test(raw.releaseTime.trim())
+        ? raw.releaseTime.trim()
+        : DEFAULT_SCALE_RULES.releaseTime;
+    const monthly = Number(raw?.monthlyLimit);
+    const weekly = Number(raw?.weeklyLimit);
+    const unlockHours = Number(raw?.lastMinuteUnlockHours);
+
+    return {
+        autoReleaseEnabled:
+            typeof raw?.autoReleaseEnabled === "boolean"
+                ? raw.autoReleaseEnabled
+                : DEFAULT_SCALE_RULES.autoReleaseEnabled,
+        releaseDayOfWeek: Number.isInteger(day) && day >= 0 && day <= 6 ? day : DEFAULT_SCALE_RULES.releaseDayOfWeek,
+        releaseTime: timeStr,
+        reserveEnabled:
+            typeof raw?.reserveEnabled === "boolean"
+                ? raw.reserveEnabled
+                : DEFAULT_SCALE_RULES.reserveEnabled,
+        limitsEnabled:
+            typeof raw?.limitsEnabled === "boolean"
+                ? raw.limitsEnabled
+                : DEFAULT_SCALE_RULES.limitsEnabled,
+        monthlyLimit: Number.isInteger(monthly) && monthly >= 1 && monthly <= 50 ? monthly : DEFAULT_SCALE_RULES.monthlyLimit,
+        weeklyLimit: Number.isInteger(weekly) && weekly >= 1 && weekly <= 20 ? weekly : DEFAULT_SCALE_RULES.weeklyLimit,
+        lastMinuteUnlockHours:
+            !isNaN(unlockHours) && unlockHours >= 0 && unlockHours <= 168
+                ? unlockHours
+                : DEFAULT_SCALE_RULES.lastMinuteUnlockHours,
+        exemptHolyWeek:
+            typeof raw?.exemptHolyWeek === "boolean" ? raw.exemptHolyWeek : DEFAULT_SCALE_RULES.exemptHolyWeek,
+        exemptNovenario:
+            typeof raw?.exemptNovenario === "boolean" ? raw.exemptNovenario : DEFAULT_SCALE_RULES.exemptNovenario,
+        manuallyClosedMassIds: Array.isArray(raw?.manuallyClosedMassIds)
+            ? raw.manuallyClosedMassIds.filter((id: any) => typeof id === "string").slice(-300)
+            : [],
+    };
+}
+
+export async function getScaleRulesConfig(): Promise<ScaleRulesConfig> {
+    const now = Date.now();
+    if (cachedRules && now < cachedRulesExpiresAt) {
+        return cachedRules;
+    }
+
+    try {
+        const record = await prisma.notice.findFirst({
+            where: {
+                active: false,
+                text: { startsWith: SCALE_RULES_PREFIX },
+            },
+            orderBy: { createdAt: "desc" },
+        });
+
+        if (!record) {
+            const defaults = { ...DEFAULT_SCALE_RULES, manuallyClosedMassIds: [] };
+            cachedRules = defaults;
+            cachedRulesExpiresAt = now + RULES_CACHE_TTL_MS;
+            return defaults;
+        }
+
+        const parsed = JSON.parse(record.text.slice(SCALE_RULES_PREFIX.length));
+        const sanitized = sanitizeRules(parsed);
+        cachedRules = sanitized;
+        cachedRulesExpiresAt = now + RULES_CACHE_TTL_MS;
+        return sanitized;
+    } catch (err) {
+        console.error("[ScaleRules] Erro ao carregar regras de escala:", err);
+        return { ...DEFAULT_SCALE_RULES, manuallyClosedMassIds: [] };
+    }
+}
+
+export async function saveScaleRulesConfig(partial: Partial<ScaleRulesConfig>): Promise<ScaleRulesConfig> {
+    const current = await getScaleRulesConfig();
+    const merged = sanitizeRules({
+        ...current,
+        ...partial,
+        manuallyClosedMassIds:
+            partial.manuallyClosedMassIds !== undefined
+                ? partial.manuallyClosedMassIds
+                : current.manuallyClosedMassIds,
+    });
+
+    const payload = SCALE_RULES_PREFIX + JSON.stringify(merged);
+    const existing = await prisma.notice.findFirst({
+        where: {
+            active: false,
+            text: { startsWith: SCALE_RULES_PREFIX },
+        },
+        orderBy: { createdAt: "desc" },
+    });
+
+    if (existing) {
+        await prisma.notice.update({
+            where: { id: existing.id },
+            data: { text: payload, active: false },
+        });
+    } else {
+        await prisma.notice.create({
+            data: { text: payload, active: false },
+        });
+    }
+
+    cachedRules = merged;
+    cachedRulesExpiresAt = Date.now() + RULES_CACHE_TTL_MS;
+    return merged;
+}
+
+/**
+ * Converte uma data em "YYYY-MM-DD" no fuso America/Sao_Paulo
+ */
+export function toBrazilDateKey(dateInput: Date | string): string {
+    const d = typeof dateInput === "string" ? new Date(dateInput) : dateInput;
+    return d.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+}
+
+/**
+ * Calcula o Domingo de Páscoa de qualquer ano (algoritmo gregoriano de Meeus/Jones/Butcher)
+ */
+export function getEasterSundayYmd(year: number): string {
+    const a = year % 19;
+    const b = Math.floor(year / 100);
+    const c = year % 100;
+    const d = Math.floor(b / 4);
+    const e = b % 4;
+    const f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3);
+    const h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4);
+    const k = c % 4;
+    const l = (32 + 2 * e + 2 * i - h - k) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    const month = Math.floor((h + l - 7 * m + 114) / 31); // 3 = Março, 4 = Abril
+    const day = ((h + l - 7 * m + 114) % 31) + 1;
+    return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export function getHolyWeekRange(year: number): { startYmd: string; endYmd: string } {
+    const easterYmd = getEasterSundayYmd(year);
+    const [y, m, d] = easterYmd.split("-").map(Number);
+    const palmUtc = new Date(Date.UTC(y, m - 1, d - 7, 12, 0, 0));
+    const startYmd = `${palmUtc.getUTCFullYear()}-${String(palmUtc.getUTCMonth() + 1).padStart(2, "0")}-${String(palmUtc.getUTCDate()).padStart(2, "0")}`;
+    return { startYmd, endYmd: easterYmd };
+}
+
+/**
+ * Verifica se a data de uma missa pertence a um período especial isento de limite mensal/semanal:
+ * - Semana Santa (Domingo de Ramos até Domingo de Páscoa)
+ * - Novenário de Nossa Senhora da Natividade (30/08 até 08/09)
+ */
+export function checkMassLimitExemption(
+    dateInput: Date | string,
+    rules: Pick<ScaleRulesConfig, "exemptHolyWeek" | "exemptNovenario">
+): { exempt: boolean; reason: string | null } {
+    const ymd = toBrazilDateKey(dateInput); // "YYYY-MM-DD"
+    const year = Number(ymd.slice(0, 4));
+    const mmdd = ymd.slice(5); // "MM-DD"
+
+    if (rules.exemptNovenario && mmdd >= "08-30" && mmdd <= "09-08") {
+        return { exempt: true, reason: "Novenário da Padroeira (30/08 a 08/09)" };
+    }
+
+    if (rules.exemptHolyWeek && year >= 2020 && year <= 2100) {
+        const { startYmd, endYmd } = getHolyWeekRange(year);
+        if (ymd >= startYmd && ymd <= endYmd) {
+            return { exempt: true, reason: "Semana Santa" };
+        }
+    }
+
+    return { exempt: false, reason: null };
+}
+
+/**
+ * Calcula a data/hora exata de liberação automática (ex: Segunda-feira anterior às 19:00 -03:00)
+ * e a chave do ciclo semanal correspondente ("YYYY-MM-DD" do dia de abertura).
+ * Ex: Com abertura na Segunda (1) às 19:00, todas as missas de Terça a Segunda seguinte abrem juntas na Segunda às 19:00.
+ */
+export function computeReleaseInfoForMass(
+    massDateInput: Date | string,
+    rules: Pick<ScaleRulesConfig, "releaseDayOfWeek" | "releaseTime">
+): { releaseDate: Date; weekCycleKey: string } {
+    const ymd = toBrazilDateKey(massDateInput);
+    const [y, m, d] = ymd.split("-").map(Number);
+    const utcNoon = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+    const dow = utcNoon.getUTCDay(); // 0..6
+
+    const daysBack = ((dow - rules.releaseDayOfWeek + 7) % 7) || 7;
+    const releaseUtcNoon = new Date(Date.UTC(y, m - 1, d - daysBack, 12, 0, 0));
+    const rY = releaseUtcNoon.getUTCFullYear();
+    const rM = String(releaseUtcNoon.getUTCMonth() + 1).padStart(2, "0");
+    const rD = String(releaseUtcNoon.getUTCDate()).padStart(2, "0");
+    const weekCycleKey = `${rY}-${rM}-${rD}`;
+
+    const timePart = /^\d{2}:\d{2}$/.test(rules.releaseTime) ? rules.releaseTime : "19:00";
+    const releaseDate = new Date(`${weekCycleKey}T${timePart}:00-03:00`);
+
+    return { releaseDate, weekCycleKey };
+}

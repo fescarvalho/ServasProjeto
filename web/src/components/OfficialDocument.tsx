@@ -1,5 +1,6 @@
+import { useMemo } from "react";
 import { Mass } from "../types/types";
-import { Cross, ArrowLeft, Calendar, Clock } from "lucide-react";
+import { Cross, ArrowLeft, Calendar, Clock, MapPin, Users, Sparkles, Printer } from "lucide-react";
 import { theme } from "../theme/theme";
 import { formatRole } from "../constants/roles";
 import { formatServoName, registerUsersFromMasses } from "../utils/format.utils";
@@ -9,444 +10,526 @@ interface OfficialDocumentProps {
   onBack?: () => void;
 }
 
+const getRolePriority = (role: string) => {
+  const normalized = role
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  if (normalized.includes("cerimonia")) return 1;
+  if (normalized.includes("librifer")) return 2;
+  if (normalized.includes("turifer")) return 3;
+  if (normalized.includes("navet")) return 4;
+  return 99;
+};
+
+const getRoleAccent = (role: string) => {
+  const normalized = role
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  if (normalized.includes("cerimonia")) {
+    return { bg: "#FFFBEB", border: "#FDE68A", badgeBg: "#FEF3C7", text: "#92400E" };
+  }
+  if (normalized.includes("librifer")) {
+    return { bg: "#FAF6F0", border: "#E5DEC9", badgeBg: "#EFE8DC", text: "#4A3222" };
+  }
+  if (normalized.includes("turifer") || normalized.includes("navet")) {
+    return { bg: "#FDF8F3", border: "#E6D5C3", badgeBg: "#F5E6D3", text: "#7C2D12" };
+  }
+  return { bg: "#FFFFFF", border: "#EAE3D5", badgeBg: "#F7F5F0", text: "#5A4332" };
+};
+
 export function OfficialDocument({ masses, onBack }: OfficialDocumentProps) {
   registerUsersFromMasses(masses);
-  // --- FILTRO DE SEGURANÇA E RESERVA ---
-  const missasValidas = masses.filter((mass) => {
-    // 1. Filtra APENAS CONFIRMADAS para saber se a missa deve aparecer
-    // (Ignora quem está na reserva na contagem)
-    const confirmadas = mass.signups
-      ? mass.signups.filter((s: any) => s.status !== "RESERVA")
-      : [];
 
-    const temInscritas = confirmadas.length > 0;
-
-    // 2. Está publicada? (Ignora Rascunhos)
-    const estaPublicada = mass.published;
-
-    // 3. É futura? (Ignora o que já passou)
+  const groupedDays = useMemo(() => {
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
-    const dataMissa = new Date(mass.date);
-    const ehFutura = dataMissa >= hoje;
 
-    return temInscritas && estaPublicada && ehFutura;
-  });
+    const validMasses = masses
+      .filter((mass) => {
+        const confirmadas = mass.signups
+          ? mass.signups.filter((s: any) => s.status !== "RESERVA")
+          : [];
+        return confirmadas.length > 0 && mass.published && new Date(mass.date) >= hoje;
+      })
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-  // Ordena por data
-  const missasOrdenadas = missasValidas.sort(
-    (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
-  );
+    const map = new Map<string, { dateKey: string; dateObj: Date; masses: Mass[] }>();
+    const list: { dateKey: string; dateObj: Date; masses: Mass[] }[] = [];
 
-  const handlePrint = () => {
-    window.print();
-  };
+    for (const m of validMasses) {
+      const d = new Date(m.date);
+      const dateKey = d.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+      let group = map.get(dateKey);
+      if (!group) {
+        group = { dateKey, dateObj: d, masses: [] };
+        map.set(dateKey, group);
+        list.push(group);
+      }
+      group.masses.push(m);
+    }
 
-  // --- REGRA DE PRIORIDADE DAS FUNÇÕES ---
-  const getRolePriority = (role: string) => {
-    const normalized = role
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "");
-
-    if (normalized.includes("cerimonia")) return 1;
-    if (normalized.includes("librifer")) return 2;
-    if (normalized.includes("turifer")) return 3;
-    if (normalized.includes("navet")) return 4;
-    // Auxiliar e qualquer outra coisa ficam por último
-    return 99;
-  };
+    return list;
+  }, [masses]);
 
   return (
     <div
       className="document-container"
       style={{
-        padding: "20px",
-        maxWidth: "800px",
-        margin: "10px auto",
-        backgroundColor: "white",
+        padding: "20px 16px 32px",
+        maxWidth: "820px",
+        margin: "8px auto",
+        backgroundColor: "#FAF8F5",
+        borderRadius: "18px",
+        border: `1px solid ${theme.colors.borderLight}`,
         boxShadow: theme.colors.shadowBase,
-        fontFamily: "'Georgia', 'Times New Roman', serif",
+        fontFamily: "'Inter', sans-serif",
         color: theme.colors.textMain,
+        boxSizing: "border-box",
       }}
     >
-      {/* Botões (Não saem na impressão) */}
+      {/* BARRA DE AÇÕES (Oculta na impressão) */}
       <div
         className="no-print"
-        style={{ display: "flex", justifyContent: "space-between", marginBottom: "30px" }}
+        style={{
+          display: "flex",
+          justifyContent: onBack ? "space-between" : "flex-end",
+          alignItems: "center",
+          gap: "10px",
+          marginBottom: "20px",
+          flexWrap: "wrap",
+        }}
       >
         {onBack && (
           <button
             onClick={onBack}
             style={{
-              display: "flex",
+              display: "inline-flex",
               alignItems: "center",
-              gap: "8px",
-              background: "white",
-              border: `1px solid ${theme.colors.borderDark}`,
-              padding: "10px 20px",
-              borderRadius: "8px",
+              gap: "6px",
+              background: "#FFFFFF",
+              border: `1px solid ${theme.colors.border}`,
+              padding: "9px 16px",
+              borderRadius: "10px",
               cursor: "pointer",
-              color: theme.colors.textSecondary,
-              fontWeight: "500",
-              boxShadow: "0 2px 5px rgba(0,0,0,0.05)",
+              color: theme.colors.primary,
+              fontWeight: 700,
+              fontSize: "0.84rem",
             }}
           >
-            <ArrowLeft size={18} /> Voltar
+            <ArrowLeft size={16} /> Voltar
           </button>
         )}
         <button
-          onClick={handlePrint}
+          onClick={() => window.print()}
           style={{
-            background: theme.colors.primary,
-            color: "white",
-            border: "none",
-            padding: "12px 25px",
-            borderRadius: "8px",
+            background: theme.colors.primaryGradient,
+            color: "#FDFBF7",
+            border: `1px solid ${theme.colors.secondary}`,
+            padding: "10px 18px",
+            borderRadius: "10px",
             cursor: "pointer",
-            fontWeight: "bold",
+            fontWeight: 800,
+            fontSize: "0.84rem",
             boxShadow: theme.colors.shadowPrimary,
-            display: "flex",
+            display: "inline-flex",
             alignItems: "center",
-            gap: "8px",
+            gap: "7px",
           }}
         >
-          🖨️ Baixar em PDF
+          <Printer size={16} /> Baixar / Imprimir PDF
         </button>
       </div>
 
-      {/* CABEÇALHO */}
-      <div style={{ textAlign: "center", marginBottom: "30px" }}>
+      {/* CABEÇALHO INSTITUCIONAL */}
+      <div
+        style={{
+          background: "#FFFFFF",
+          borderRadius: "16px",
+          padding: "22px 16px",
+          textAlign: "center",
+          border: `1px solid ${theme.colors.border}`,
+          marginBottom: "20px",
+          boxShadow: "0 2px 10px rgba(74, 50, 34, 0.04)",
+        }}
+      >
         <div
           style={{
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
-            width: "54px",
-            height: "54px",
-            backgroundColor: "rgba(74, 50, 34, 0.08)",
-            border: `1px solid ${theme.colors.border}`,
-            borderRadius: "10px",
+            width: "48px",
+            height: "48px",
+            background: theme.colors.primaryGradient,
+            border: `1px solid ${theme.colors.secondary}`,
+            borderRadius: "12px",
             marginBottom: "10px",
-            color: theme.colors.primary,
+            color: "#FDFBF7",
           }}
         >
-          <Cross size={28} strokeWidth={2.2} />
+          <Cross size={24} strokeWidth={2.2} />
         </div>
 
         <h1
           style={{
-            margin: "0",
-            fontSize: "22px",
+            margin: 0,
+            fontSize: "1.25rem",
             color: theme.colors.primary,
             textTransform: "uppercase",
-            letterSpacing: "1px",
-            fontWeight: "bold",
+            letterSpacing: "0.06em",
+            fontWeight: 800,
             fontFamily: "'Cinzel', Georgia, serif",
           }}
         >
-          Escala de Servos e Servas
+          Escala Oficial do Altar
         </h1>
         <div
           style={{
             height: "3px",
-            width: "50px",
-            backgroundColor: theme.colors.primary,
-            margin: "10px auto",
+            width: "44px",
+            background: theme.colors.secondary,
+            margin: "8px auto",
             borderRadius: "2px",
           }}
-        ></div>
-        <h2
-          style={{ margin: "5px 0", fontSize: "14px", fontWeight: "bold", color: theme.colors.textMain }}
-        >
+        />
+        <div style={{ fontSize: "0.86rem", fontWeight: 700, color: theme.colors.textMain }}>
           Santuário Diocesano Nossa Senhora da Natividade
-        </h2>
-        <p
-          style={{
-            margin: "5px 0 0 0",
-            fontSize: "12px",
-            color: theme.colors.textMuted,
-            fontStyle: "italic",
-          }}
-        >
-          Documento gerado em: {new Date().toLocaleDateString("pt-BR")}
-        </p>
+        </div>
+        <div style={{ marginTop: "4px", fontSize: "0.74rem", color: theme.colors.textMuted }}>
+          Atualizado em {new Date().toLocaleDateString("pt-BR")}
+        </div>
       </div>
 
-      {missasOrdenadas.length === 0 ? (
+      {/* CONTEÚDO AGRUPADO POR DIA */}
+      {groupedDays.length === 0 ? (
         <div
           style={{
             textAlign: "center",
-            padding: "60px 20px",
-            backgroundColor: "#f9f9f9",
-            borderRadius: "12px",
-            border: "1px dashed #ccc",
+            padding: "48px 20px",
+            backgroundColor: "#FFFFFF",
+            borderRadius: "16px",
+            border: `1px dashed ${theme.colors.border}`,
           }}
         >
-          <p style={{ color: "#888", fontStyle: "italic", fontSize: "16px" }}>
-            Nenhuma escala pública confirmada para este período.
+          <Calendar size={34} color={theme.colors.secondary} style={{ opacity: 0.6, marginBottom: "8px" }} />
+          <p style={{ margin: 0, color: theme.colors.textSecondary, fontWeight: 600, fontSize: "0.92rem" }}>
+            Nenhuma escala oficial publicada para os próximos dias.
           </p>
         </div>
       ) : (
-        <table
-          style={{
-            width: "100%",
-            borderCollapse: "separate",
-            borderSpacing: "0",
-            borderRadius: "12px",
-            overflow: "hidden",
-            border: "1px solid #e0e0e0",
-          }}
-        >
-          <thead>
-            <tr style={{ backgroundColor: "#5C4033", color: "#FDFBF7" }}>
-              <th
+        <div style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          {groupedDays.map((group) => {
+            const dayNum = group.dateObj.toLocaleDateString("pt-BR", {
+              timeZone: "America/Sao_Paulo",
+              day: "2-digit",
+            });
+            const monthShort = group.dateObj
+              .toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", month: "short" })
+              .replace(".", "")
+              .toUpperCase();
+            const weekday = group.dateObj.toLocaleDateString("pt-BR", {
+              timeZone: "America/Sao_Paulo",
+              weekday: "long",
+            });
+            const hasSolemnity = group.masses.some((m) => m.isSolemnity);
+            const dayCelebration = group.masses.find((m) => m.name)?.name || weekday;
+
+            return (
+              <div
+                key={group.dateKey}
+                className="official-day-card"
                 style={{
-                  padding: "12px 10px",
-                  textAlign: "left",
-                  width: "35%",
-                  fontWeight: "bold",
-                  fontSize: "12px",
-                  letterSpacing: "0.5px",
-                  borderRight: "1px solid rgba(255,255,255,0.2)",
+                  background: "#FFFFFF",
+                  borderRadius: "16px",
+                  border: hasSolemnity ? "1.5px solid #D97706" : `1px solid ${theme.colors.border}`,
+                  overflow: "hidden",
+                  boxShadow: "0 4px 14px rgba(44, 26, 16, 0.05)",
                 }}
               >
-                DATA / HORA
-              </th>
-              <th
-                style={{
-                  padding: "12px 10px",
-                  textAlign: "left",
-                  width: "65%",
-                  fontWeight: "bold",
-                  fontSize: "12px",
-                  letterSpacing: "0.5px",
-                }}
-              >
-                EQUIPE LITÚRGICA
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {missasOrdenadas.map((mass, index) => {
-              const funcoes: Record<string, string[]> = {};
-
-              // --- FILTRO CRUCIAL: PEGA APENAS QUEM NÃO É RESERVA ---
-              const servasConfirmadas = mass.signups.filter(
-                (s: any) => s.status !== "RESERVA",
-              );
-
-              // Agrupa os(as) servos(as) flexionando o cargo conforme o sexo/nome quando individual,
-              // ou mantendo agrupado por função base
-              servasConfirmadas.forEach((s) => {
-                const role = formatRole(s.role, s.user?.name, s.userId);
-                if (!funcoes[role]) funcoes[role] = [];
-
-                // Adiciona o ícone se for substituição
-                const shortName = formatServoName(s.user.name, s.userId);
-                const nomeFormatado = (s as any).isSubstitution
-                  ? `${shortName} (Subst.)`
-                  : shortName;
-
-                funcoes[role].push(nomeFormatado);
-              });
-
-              // Ordena cargos
-              const cargosOrdenados = Object.keys(funcoes).sort((a, b) => {
-                return getRolePriority(a) - getRolePriority(b);
-              });
-
-              const rowBg = index % 2 === 0 ? "#ffffff" : "#FAF7F2";
-              const massName = (mass as Mass & { name?: string }).name;
-              const massLocal = (mass as Mass & { local?: string }).local;
-
-              return (
-                <tr key={mass.id} style={{ backgroundColor: rowBg }}>
-                  <td
-                    style={{
-                      padding: "15px 10px",
-                      verticalAlign: "middle",
-                      borderBottom: `1px solid ${theme.colors.border}`,
-                      borderRight: `1px solid ${theme.colors.border}`,
-                    }}
-                  >
-                    {massName && (
-                      <div
-                        style={{
-                          marginBottom: "10px",
-                          paddingBottom: "8px",
-                          borderBottom: `1px dashed ${theme.colors.borderDark}`,
-                          color: theme.colors.primary,
-                          fontWeight: "bold",
-                          fontSize: "10px",
-                          lineHeight: "1.2",
-                          textTransform: "uppercase",
-                        }}
-                      >
-                        {massName}
-                      </div>
-                    )}
-                    {massLocal && (
-                      <div
-                        style={{
-                          marginBottom: "10px",
-                          paddingBottom: "8px",
-                          borderBottom: `1px dashed ${theme.colors.borderDark}`,
-                          color: theme.colors.secondary,
-                          fontWeight: "bold",
-                          fontSize: "10px",
-                          lineHeight: "1.2",
-                          textTransform: "uppercase",
-                        }}
-                      >
-                        📍 {massLocal}
-                      </div>
-                    )}
-
+                {/* CABEÇALHO DO DIA */}
+                <div
+                  className="official-day-header"
+                  style={{
+                    background: hasSolemnity
+                      ? "linear-gradient(135deg, #92400E 0%, #D97706 100%)"
+                      : "linear-gradient(135deg, #3E2723 0%, #5A3E2B 100%)",
+                    color: "#FDFBF7",
+                    padding: "12px 16px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "12px",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: "12px", minWidth: 0 }}>
                     <div
                       style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "5px",
-                        marginBottom: "4px",
-                        color: theme.colors.textMain,
-                        fontWeight: "bold",
-                        fontSize: "15px",
+                        background: "rgba(255,255,255,0.14)",
+                        border: "1px solid rgba(230, 199, 134, 0.5)",
+                        borderRadius: "10px",
+                        padding: "6px 11px",
+                        textAlign: "center",
+                        lineHeight: 1.05,
+                        flexShrink: 0,
                       }}
                     >
-                      <Calendar size={16} color={theme.colors.primary} />
-                      {new Date(mass.date).toLocaleDateString("pt-BR", {
-                        day: "2-digit",
-                        month: "2-digit",
-                      })}
+                      <div style={{ fontSize: "1.25rem", fontWeight: 900, color: "#E6C786" }}>{dayNum}</div>
+                      <div style={{ fontSize: "0.66rem", fontWeight: 800, letterSpacing: "0.06em", marginTop: "2px" }}>
+                        {monthShort}
+                      </div>
                     </div>
-
-                    <div
-                      style={{
-                        fontSize: "10px",
-                        color: theme.colors.textSecondary,
-                        textTransform: "uppercase",
-                        marginBottom: "12px",
-                        paddingLeft: "21px",
-                      }}
-                    >
-                      {new Date(mass.date).toLocaleDateString("pt-BR", {
-                        weekday: "long",
-                      })}
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 800, fontSize: "0.96rem", lineHeight: 1.25 }}>
+                        {dayCelebration}
+                      </div>
+                      <div style={{ fontSize: "0.74rem", opacity: 0.88, textTransform: "capitalize", marginTop: "2px" }}>
+                        {weekday} • {group.masses.length} {group.masses.length === 1 ? "celebração" : "celebrações"}
+                      </div>
                     </div>
-
-                    <div
+                  </div>
+                  {hasSolemnity && (
+                    <span
                       style={{
                         display: "inline-flex",
                         alignItems: "center",
-                        gap: "6px",
-                        color: theme.colors.primary,
-                        fontWeight: "900",
-                        fontSize: "14px",
-                        backgroundColor: "rgba(92,64,51,0.08)",
-                        padding: "6px 12px",
-                        borderRadius: "6px",
-                        border: "1px solid rgba(92,64,51,0.20)",
+                        gap: "4px",
+                        background: "rgba(255,255,255,0.22)",
+                        padding: "4px 9px",
+                        borderRadius: "999px",
+                        fontSize: "0.68rem",
+                        fontWeight: 800,
+                        flexShrink: 0,
                       }}
                     >
-                      <Clock size={14} strokeWidth={2.5} />
-                      {new Date(mass.date).toLocaleTimeString("pt-BR", {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </div>
-                  </td>
+                      <Sparkles size={12} /> Solenidade
+                    </span>
+                  )}
+                </div>
 
-                  <td
-                    style={{
-                      padding: "15px 10px",
-                      verticalAlign: "middle",
-                      borderBottom: `1px solid ${theme.colors.border}`,
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        flexWrap: "wrap",
-                        gap: "15px",
-                        alignItems: "flex-start",
-                      }}
-                    >
-                      {cargosOrdenados.map((cargo) => (
-                        <div key={cargo} style={{ minWidth: "100px" }}>
-                          <div
+                {/* HORÁRIOS E EQUIPES DO DIA */}
+                <div style={{ display: "flex", flexDirection: "column" }}>
+                  {group.masses.map((mass, mIdx) => {
+                    const confirmadas = mass.signups.filter((s: any) => s.status !== "RESERVA");
+                    const roleGroups: Record<string, { names: string[]; priority: number }> = {};
+
+                    confirmadas.forEach((s) => {
+                      const roleLabel = formatRole(s.role, s.user?.name, s.userId);
+                      if (!roleGroups[roleLabel]) {
+                        roleGroups[roleLabel] = {
+                          names: [],
+                          priority: getRolePriority(roleLabel),
+                        };
+                      }
+                      const shortName = formatServoName(s.user.name, s.userId);
+                      roleGroups[roleLabel].names.push(
+                        s.isSubstitution ? `${shortName} (Subst.)` : shortName
+                      );
+                    });
+
+                    const orderedRoles = Object.entries(roleGroups).sort(
+                      (a, b) => a[1].priority - b[1].priority
+                    );
+
+                    const timeStr = new Date(mass.date).toLocaleTimeString("pt-BR", {
+                      timeZone: "America/Sao_Paulo",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    });
+
+                    return (
+                      <div
+                        key={mass.id}
+                        style={{
+                          padding: "14px 16px",
+                          borderTop: mIdx > 0 ? `1px solid ${theme.colors.borderLight}` : "none",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "10px",
+                        }}
+                      >
+                        {/* Linha de Horário + Local + Total */}
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "8px",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                            <span
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: "5px",
+                                background: "#F5EFE6",
+                                color: theme.colors.primary,
+                                border: `1px solid ${theme.colors.border}`,
+                                padding: "4px 10px",
+                                borderRadius: "8px",
+                                fontWeight: 900,
+                                fontSize: "0.88rem",
+                              }}
+                            >
+                              <Clock size={14} strokeWidth={2.5} /> {timeStr}
+                            </span>
+
+                            {mass.local && (
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "4px",
+                                  fontSize: "0.76rem",
+                                  fontWeight: 700,
+                                  color: theme.colors.textSecondary,
+                                  background: "#FAF8F5",
+                                  border: `1px solid ${theme.colors.borderLight}`,
+                                  padding: "4px 9px",
+                                  borderRadius: "8px",
+                                }}
+                              >
+                                <MapPin size={12} color={theme.colors.secondary} /> {mass.local}
+                              </span>
+                            )}
+                          </div>
+
+                          <span
                             style={{
-                              fontSize: "12px",
-                              textTransform: "uppercase",
-                              fontWeight: "bold",
-                              color: theme.colors.primary,
-                              marginBottom: "2px",
-                              letterSpacing: "0.5px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: "4px",
+                              fontSize: "0.74rem",
+                              fontWeight: 700,
+                              color: "#785A3C",
                             }}
                           >
-                            {cargo}
-                          </div>
-                          <div
-                            style={{
-                              fontSize: "15px",
-                              color: theme.colors.textMain,
-                              lineHeight: "1.3",
-                            }}
-                          >
-                            {funcoes[cargo].join(", ")}
-                          </div>
+                            <Users size={13} /> {confirmadas.length} escalados(as)
+                          </span>
                         </div>
-                      ))}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+
+                        {/* Grade moderna de Funções */}
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                            gap: "8px",
+                          }}
+                        >
+                          {orderedRoles.map(([roleName, info]) => {
+                            const acc = getRoleAccent(roleName);
+                            const isFullRow =
+                              roleName.toLowerCase().includes("auxiliar") || info.names.length > 1;
+
+                            return (
+                              <div
+                                key={roleName}
+                                style={{
+                                  gridColumn: isFullRow ? "1 / -1" : undefined,
+                                  background: acc.bg,
+                                  border: `1px solid ${acc.border}`,
+                                  borderRadius: "10px",
+                                  padding: "9px 11px",
+                                  display: "flex",
+                                  flexDirection: "column",
+                                  gap: "6px",
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    alignSelf: "flex-start",
+                                    fontSize: "0.66rem",
+                                    fontWeight: 800,
+                                    textTransform: "uppercase",
+                                    letterSpacing: "0.05em",
+                                    color: acc.text,
+                                    background: acc.badgeBg,
+                                    padding: "2px 7px",
+                                    borderRadius: "6px",
+                                  }}
+                                >
+                                  {isFullRow && info.names.length > 1 && roleName === "Auxiliar"
+                                    ? "Auxiliares"
+                                    : roleName}
+                                </span>
+                                <div
+                                  style={{
+                                    display: "flex",
+                                    flexWrap: "wrap",
+                                    gap: "6px",
+                                    alignItems: "center",
+                                  }}
+                                >
+                                  {info.names.map((personName, nIdx) => (
+                                    <span
+                                      key={`${personName}-${nIdx}`}
+                                      style={{
+                                        display: "inline-block",
+                                        whiteSpace: "nowrap",
+                                        fontSize: "0.85rem",
+                                        fontWeight: 700,
+                                        color: theme.colors.textMain,
+                                        background: "#FAF8F5",
+                                        border: `1px solid ${theme.colors.borderLight}`,
+                                        borderRadius: "8px",
+                                        padding: "3px 10px",
+                                        lineHeight: 1.3,
+                                      }}
+                                    >
+                                      {personName}
+                                    </span>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
 
-      {/* Rodapé */}
-      <div style={{ marginTop: "40px", textAlign: "center" }}>
+      {/* RODAPÉ */}
+      <div style={{ marginTop: "28px", textAlign: "center" }}>
         <p
           style={{
-            fontSize: "13px",
-            letterSpacing: "1px",
+            margin: 0,
+            fontSize: "0.78rem",
+            letterSpacing: "0.08em",
             textTransform: "uppercase",
             color: theme.colors.primary,
-            fontWeight: "bold",
+            fontWeight: 800,
             fontFamily: "'Cinzel', Georgia, serif",
           }}
         >
           "Servir ao Altar com zelo e alegria"
         </p>
-        <div
-          style={{ width: "100%", borderTop: "1px solid #eee", marginTop: "15px" }}
-        ></div>
       </div>
 
       <style>{`
         @media print {
           @page { margin: 1cm; size: A4; }
-          body { -webkit-print-color-adjust: exact; background-color: white !important; }
-          .document-container { 
-            box-shadow: none !important; 
-            margin: 0 !important; 
-            width: 100% !important; 
-            max-width: 100% !important; 
+          body { -webkit-print-color-adjust: exact; print-color-adjust: exact; background-color: white !important; }
+          .document-container {
+            box-shadow: none !important;
+            margin: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
             padding: 0 !important;
             border: none !important;
+            background: white !important;
           }
           .no-print { display: none !important; }
-          table { page-break-inside: auto; }
-          tr { page-break-inside: avoid; page-break-after: auto; }
-          th { background-color: #5C4033 !important; color: #FDFBF7 !important; }
-          tr:nth-child(even) { background-color: #FAF7F2 !important; }
-        }
-        @media screen and (max-width: 480px) {
-          .document-container { padding: 10px !important; }
-          h1 { fontSize: 18px !important; }
-          td, th { padding: 8px 5px !important; }
+          .official-day-card { break-inside: avoid; page-break-inside: avoid; margin-bottom: 12px; }
         }
       `}</style>
     </div>

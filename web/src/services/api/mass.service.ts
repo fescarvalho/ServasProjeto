@@ -13,6 +13,30 @@ export interface CreateMassData {
 
 export interface UpdateMassData extends Partial<CreateMassData> { }
 
+export interface ScaleRulesConfig {
+    autoReleaseEnabled: boolean;
+    releaseDayOfWeek: number;
+    releaseTime: string;
+    reserveEnabled: boolean;
+    limitsEnabled: boolean;
+    monthlyLimit: number;
+    weeklyLimit: number;
+    lastMinuteUnlockHours: number;
+    exemptHolyWeek: boolean;
+    exemptNovenario: boolean;
+    manuallyClosedMassIds?: string[];
+}
+
+export async function getScaleRules(): Promise<ScaleRulesConfig> {
+    const response = await apiClient.get<ScaleRulesConfig>(`/masses/scale-rules?t=${Date.now()}`);
+    return response.data;
+}
+
+export async function updateScaleRules(rules: Partial<ScaleRulesConfig>): Promise<ScaleRulesConfig> {
+    const response = await apiClient.put<ScaleRulesConfig>("/masses/scale-rules", rules);
+    return response.data;
+}
+
 /**
  * Busca todas as missas
  */

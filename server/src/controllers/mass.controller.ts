@@ -1,7 +1,28 @@
 import { Request, Response } from "express";
 import * as massService from "../services/mass.service";
+import { getScaleRulesConfig, saveScaleRulesConfig } from "../services/scaleRules.service";
 import { success, error } from "../utils/response.utils";
 import { HTTP_STATUS } from "../constants";
+
+export async function getScaleRules(_req: Request, res: Response) {
+    try {
+        const rules = await getScaleRulesConfig();
+        return success(res, rules);
+    } catch (err) {
+        console.error("Get scale rules error:", err);
+        return error(res, "Erro ao buscar regras de escala");
+    }
+}
+
+export async function updateScaleRules(req: Request, res: Response) {
+    try {
+        const updated = await saveScaleRulesConfig(req.body || {});
+        return success(res, updated);
+    } catch (err) {
+        console.error("Update scale rules error:", err);
+        return error(res, "Erro ao salvar regras de escala");
+    }
+}
 
 /**
  * Get all masses

@@ -93,6 +93,7 @@ const RankingModal = lazy(() => import("./RankingModal").then((m) => ({ default:
 const LoginLogs = lazy(() => import("./LoginLogs").then((m) => ({ default: m.LoginLogs })));
 const ReminderModal = lazy(() => import("./ReminderModal").then((m) => ({ default: m.ReminderModal })));
 const PrizeManagerModal = lazy(() => import("./PrizeManagerModal").then((m) => ({ default: m.PrizeManagerModal })));
+const ScaleRulesModal = lazy(() => import("./ScaleRulesModal").then((m) => ({ default: m.ScaleRulesModal })));
 
 // ── MassForm extracted OUTSIDE AdminPanel to prevent unmount on every keystroke ──
 interface MassFormProps {
@@ -152,7 +153,13 @@ function MassForm({
           className="form-input"
           list="locais-list"
           value={newLocal}
-          onChange={(e) => setNewLocal(e.target.value)}
+          onChange={(e) => {
+            const val = e.target.value;
+            setNewLocal(val);
+            if (!isInline && (newDate || val)) {
+              setNewMax(getDefaultMaxServersForDate(newDate, val));
+            }
+          }}
           placeholder="Selecione ou digite o local"
         />
         <datalist id="locais-list">
@@ -172,7 +179,7 @@ function MassForm({
             const val = e.target.value;
             setNewDate(val);
             if (!isInline && val) {
-              setNewMax(getDefaultMaxServersForDate(val));
+              setNewMax(getDefaultMaxServersForDate(val, newLocal));
             }
           }}
           required
@@ -442,6 +449,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
   const [dismissedBirthdayBanner, setDismissedBirthdayBanner] = useState(false);
   const [prizeOverview, setPrizeOverview] = useState<AdminPrizeOverview | null>(null);
   const [showPrizeModal, setShowPrizeModal] = useState(false);
+  const [showScaleRulesModal, setShowScaleRulesModal] = useState(false);
   const [dismissedPrizeBanner, setDismissedPrizeBanner] = useState(false);
   const [showMonthlyAbsencesModal, setShowMonthlyAbsencesModal] = useState(false);
   const [suspensionModalServa, setSuspensionModalServa] = useState<{
@@ -1141,7 +1149,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
           time: m.time,
           name: m.name,
           local: m.local,
-          maxServers: getDefaultMaxServersForDate(m.date)
+          maxServers: getDefaultMaxServersForDate(m.date, m.local)
         });
       }
       setShowAiPreview(false);
@@ -1389,6 +1397,12 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
           <PrizeManagerModal
             onClose={() => setShowPrizeModal(false)}
             onUpdated={(data) => setPrizeOverview(data)}
+          />
+        )}
+        {showScaleRulesModal && isAdmin && (
+          <ScaleRulesModal
+            onClose={() => setShowScaleRulesModal(false)}
+            onSaved={() => onUpdate()}
           />
         )}
       </Suspense>
@@ -2027,6 +2041,20 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                       <Gift size={18} />
                     </div>
                     <span>Premiação & Balões</span>
+                  </button>
+
+                  <button
+                    className="tool-card-btn"
+                    style={{ padding: "12px 10px" }}
+                    onClick={() => {
+                      setShowScaleRulesModal(true);
+                      setShowToolsModal(false);
+                    }}
+                  >
+                    <div className="tool-card-icon" style={{ background: "#EFF6FF", color: "#1D4ED8" }}>
+                      <Clock size={18} />
+                    </div>
+                    <span>Regras & Limites</span>
                   </button>
 
                   <button

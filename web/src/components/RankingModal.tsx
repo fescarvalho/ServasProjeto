@@ -3,7 +3,7 @@ import { Mass } from "../types/types";
 import { X, Trophy, Medal, Calendar, Crown, Share2, CheckCircle2, MapPin, ReceiptText } from "lucide-react";
 import { theme } from "../theme/theme";
 import { calculateRanking, getMassPoints, ServaRanking } from "../utils/ranking.utils";
-import { formatRole, getUserGender } from "../constants/roles";
+import { formatRole } from "../constants/roles";
 import { formatServoName, registerUsersFromMasses } from "../utils/format.utils";
 
 interface RankingModalProps {
@@ -536,8 +536,7 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                       hour: "2-digit",
                       minute: "2-digit",
                     });
-                  const gender = getUserGender(selectedServa.id, selectedServa.name);
-                  const roleLabel = signup.role ? formatRole(signup.role, gender) : "Auxiliar";
+                  const roleLabel = formatRole(signup.role || "Auxiliar", selectedServa.name, selectedServa.id);
 
                   return (
                     <div

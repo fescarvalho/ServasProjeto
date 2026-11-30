@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { getMassPoints } from "../utils/ranking.utils";
 import { formatRole } from "../constants/roles";
-import { formatServoName, registerUsersFromMasses } from "../utils/format.utils";
+import { formatServoName, registerUsersFromMasses, getRoleWeight } from "../utils/format.utils";
 import { theme } from "../theme/theme";
 
 interface StatisticsModalProps {
@@ -31,10 +31,12 @@ interface ServoStatItem {
   presencas: number;
   faltas: number;
   escalas: number;
+  futureScales: number;
   specialPresences: number;
   substitutions: number;
   score: number;
   roles: Record<string, number>;
+  scheduledRoles: Record<string, number>;
 }
 
 const MONTHS = [
@@ -120,10 +122,12 @@ export function StatisticsModal({ masses, onClose }: StatisticsModalProps) {
             presencas: 0,
             faltas: 0,
             escalas: 0,
+            futureScales: 0,
             specialPresences: 0,
             substitutions: 0,
             score: 0,
             roles: {},
+            scheduledRoles: {},
           };
         }
 
@@ -145,6 +149,12 @@ export function StatisticsModal({ masses, onClose }: StatisticsModalProps) {
         } else if (isPast) {
           data[uid].faltas += 1;
           totalAbsencesAll += 1;
+        } else {
+          data[uid].futureScales += 1;
+          if (mass.published || signup.role) {
+            const schedRole = formatRole(signup.role || "Auxiliar", uName, uid);
+            data[uid].scheduledRoles[schedRole] = (data[uid].scheduledRoles[schedRole] || 0) + 1;
+          }
         }
       });
     });
@@ -730,7 +740,7 @@ export function StatisticsModal({ masses, onClose }: StatisticsModalProps) {
               </div>
             )}
 
-            {/* TABELA COMPLETA + RAIO-X DE FUNÇÕES EXPANSÍVEL */}
+            {/* LISTA INTERATIVA DE RANKING + RAIO-X DE FUNÇÕES EXERCIDAS */}
             {sortedData.length === 0 ? (
               <div
                 style={{
@@ -749,74 +759,64 @@ export function StatisticsModal({ masses, onClose }: StatisticsModalProps) {
               <div
                 style={{
                   background: "#FFFFFF",
-                  borderRadius: "14px",
+                  borderRadius: "16px",
                   border: "1px solid #E5DEC9",
                   overflow: "hidden",
                 }}
               >
-                <div style={{ padding: "8px 12px", background: "#F7F5F0", borderBottom: "1px solid #E5DEC9", fontSize: "0.73rem", color: "#785A3C", fontWeight: 600 }}>
-                  💡 Toque no nome de qualquer servo(a) para ver as funções exercidas no período.
+                <div
+                  style={{
+                    padding: "10px 14px",
+                    background: "#F5EFE6",
+                    borderBottom: "1px solid #E5DEC9",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: "8px",
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <span style={{ fontSize: "0.75rem", color: "#4A3222", fontWeight: 800 }}>
+                    👆 Toque em qualquer servo(a) para abrir o detalhamento de cada função exercida
+                  </span>
+                  <span style={{ fontSize: "0.7rem", color: "#785A3C", fontWeight: 700 }}>
+                    {sortedData.length} {sortedData.length === 1 ? "membro" : "membros"}
+                  </span>
                 </div>
-                <div style={{ overflowX: "auto" }}>
-                  <table
-                    style={{
-                      width: "100%",
-                      borderCollapse: "collapse",
-                      minWidth: "420px",
-                    }}
-                  >
-                    <thead>
-                      <tr style={{ borderBottom: "2px solid #EFECE6", textAlign: "left", background: "#FAF8F5" }}>
-                        <th style={{ padding: "10px 8px 10px 12px", color: "#785A3C", fontSize: "0.68rem", textTransform: "uppercase", width: "36px" }}>
-                          #
-                        </th>
-                        <th style={{ padding: "10px 8px", color: "#785A3C", fontSize: "0.68rem", textTransform: "uppercase" }}>
-                          Servo(a)
-                        </th>
-                        <th style={{ padding: "10px 6px", textAlign: "center", color: "#166534", fontSize: "0.68rem", textTransform: "uppercase", width: "68px" }}>
-                          Pres.
-                        </th>
-                        <th style={{ padding: "10px 6px", textAlign: "center", color: "#92400E", fontSize: "0.68rem", textTransform: "uppercase", width: "62px" }}>
-                          2+ pts
-                        </th>
-                        <th style={{ padding: "10px 6px", textAlign: "center", color: "#B91C1C", fontSize: "0.68rem", textTransform: "uppercase", width: "56px" }}>
-                          Falt.
-                        </th>
-                        <th style={{ padding: "10px 6px", textAlign: "center", color: "#666", fontSize: "0.68rem", textTransform: "uppercase", width: "54px" }}>
-                          %
-                        </th>
-                        <th style={{ padding: "10px 12px 10px 6px", textAlign: "right", color: "#4A3222", fontSize: "0.68rem", textTransform: "uppercase", width: "66px" }}>
-                          Pontos
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {sortedData.map((s, i) => {
-                        const totalRealizadas = s.presencas + s.faltas;
-                        const percent =
-                          totalRealizadas > 0
-                            ? Math.round((s.presencas / totalRealizadas) * 100)
-                            : 100;
-                        const pctColor =
-                          percent < 50 ? "#DC2626" : percent < 80 ? "#D97706" : "#16A34A";
-                        const isExpanded = expandedUserId === s.userId;
-                        const roleEntries = Object.entries(s.roles).sort((a, b) => b[1] - a[1]);
 
-                        return (
-                          <FragmentRow
-                            key={s.userId}
-                            index={i}
-                            item={s}
-                            percent={percent}
-                            pctColor={pctColor}
-                            isExpanded={isExpanded}
-                            roleEntries={roleEntries}
-                            onToggle={() => setExpandedUserId(isExpanded ? null : s.userId)}
-                          />
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                <div style={{ display: "flex", flexDirection: "column" }}>
+                  {sortedData.map((s, i) => {
+                    const totalRealizadas = s.presencas + s.faltas;
+                    const percent =
+                      totalRealizadas > 0
+                        ? Math.round((s.presencas / totalRealizadas) * 100)
+                        : 100;
+                    const pctColor =
+                      percent < 50 ? "#DC2626" : percent < 80 ? "#D97706" : "#16A34A";
+                    const isExpanded = expandedUserId === s.userId;
+                    const roleEntries = Object.entries(s.roles).sort((a, b) => {
+                      if (b[1] !== a[1]) return b[1] - a[1];
+                      return getRoleWeight(a[0]) - getRoleWeight(b[0]);
+                    });
+                    const scheduledEntries = Object.entries(s.scheduledRoles).sort((a, b) => {
+                      if (b[1] !== a[1]) return b[1] - a[1];
+                      return getRoleWeight(a[0]) - getRoleWeight(b[0]);
+                    });
+
+                    return (
+                      <ServoRankingRow
+                        key={s.userId}
+                        index={i}
+                        item={s}
+                        percent={percent}
+                        pctColor={pctColor}
+                        isExpanded={isExpanded}
+                        roleEntries={roleEntries}
+                        scheduledEntries={scheduledEntries}
+                        onToggle={() => setExpandedUserId(isExpanded ? null : s.userId)}
+                      />
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -827,13 +827,65 @@ export function StatisticsModal({ masses, onClose }: StatisticsModalProps) {
   );
 }
 
-function FragmentRow({
+function getRoleVisualStyle(roleName: string) {
+  const norm = roleName
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  if (norm.includes("cerimonia")) {
+    return {
+      icon: "👑",
+      barGradient: "linear-gradient(90deg, #B45309 0%, #F59E0B 100%)",
+      badgeBg: "#FEF3C7",
+      badgeBorder: "#FDE68A",
+      badgeText: "#92400E",
+    };
+  }
+  if (norm.includes("librifer")) {
+    return {
+      icon: "📖",
+      barGradient: "linear-gradient(90deg, #4A3222 0%, #8C6530 100%)",
+      badgeBg: "#F5EFE6",
+      badgeBorder: "#DFD3C0",
+      badgeText: "#4A3222",
+    };
+  }
+  if (norm.includes("turifer")) {
+    return {
+      icon: "🔥",
+      barGradient: "linear-gradient(90deg, #7C2D12 0%, #C2410C 100%)",
+      badgeBg: "#FFEDD5",
+      badgeBorder: "#FED7AA",
+      badgeText: "#9A3412",
+    };
+  }
+  if (norm.includes("navet")) {
+    return {
+      icon: "⚱️",
+      barGradient: "linear-gradient(90deg, #78350F 0%, #B8925A 100%)",
+      badgeBg: "#FAF4EA",
+      badgeBorder: "#E6D5B8",
+      badgeText: "#78350F",
+    };
+  }
+  return {
+    icon: "🕯️",
+    barGradient: "linear-gradient(90deg, #5A3E2B 0%, #9C7A5B 100%)",
+    badgeBg: "#FAF8F5",
+    badgeBorder: "#E5DEC9",
+    badgeText: "#5A4332",
+  };
+}
+
+function ServoRankingRow({
   index,
   item,
   percent,
   pctColor,
   isExpanded,
   roleEntries,
+  scheduledEntries,
   onToggle,
 }: {
   index: number;
@@ -842,89 +894,373 @@ function FragmentRow({
   pctColor: string;
   isExpanded: boolean;
   roleEntries: [string, number][];
+  scheduledEntries: [string, number][];
   onToggle: () => void;
 }) {
+  const rankDisplay =
+    index === 0 ? "🥇" : index === 1 ? "🥈" : index === 2 ? "🥉" : `${index + 1}º`;
+
   return (
-    <>
-      <tr
+    <div
+      style={{
+        borderBottom: "1px solid #EFECE6",
+        background: isExpanded ? "#FFFDF8" : "#FFFFFF",
+        transition: "background 0.2s ease",
+      }}
+    >
+      {/* LINHA PRINCIPAL CLICÁVEL */}
+      <div
         onClick={onToggle}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            onToggle();
+          }
+        }}
         style={{
-          borderBottom: isExpanded ? "none" : "1px solid #F3EFE8",
+          padding: "12px 14px",
           cursor: "pointer",
-          background: isExpanded ? "#FFFBF2" : "#FFFFFF",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "10px",
         }}
       >
-        <td style={{ padding: "10px 8px 10px 12px", fontSize: "0.8rem", fontWeight: 800, color: "#8C7360" }}>
-          {index + 1}º
-        </td>
-        <td style={{ padding: "10px 8px", fontWeight: 700, color: "#333", fontSize: "0.84rem" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" }}>
-            <span>{item.name}</span>
-            {isExpanded ? <ChevronUp size={14} color="#8C7360" /> : <ChevronDown size={14} color="#B8A99A" />}
+        {/* Esquerda: Posição + Nome + Métricas rápidas */}
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, flex: 1 }}>
+          <div
+            style={{
+              width: "30px",
+              height: "30px",
+              borderRadius: "9px",
+              background: index < 3 ? "#FEF3C7" : "#F5EFE6",
+              border: index < 3 ? "1px solid #FDE68A" : "1px solid #E5DEC9",
+              color: index < 3 ? "#92400E" : "#5A4332",
+              fontWeight: 900,
+              fontSize: index < 3 ? "0.95rem" : "0.76rem",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+            }}
+          >
+            {rankDisplay}
           </div>
-        </td>
-        <td style={{ textAlign: "center", color: "#166534", fontWeight: 800, fontSize: "0.85rem" }}>
-          {item.presencas}
-        </td>
-        <td style={{ textAlign: "center", color: "#92400E", fontWeight: 700, fontSize: "0.82rem" }}>
-          {item.specialPresences}
-        </td>
-        <td style={{ textAlign: "center", color: item.faltas > 0 ? "#DC2626" : "#9CA3AF", fontWeight: 800, fontSize: "0.84rem" }}>
-          {item.faltas}
-        </td>
-        <td style={{ textAlign: "center", fontWeight: 800, fontSize: "0.82rem", color: pctColor }}>
-          {percent}%
-        </td>
-        <td style={{ padding: "10px 12px 10px 6px", textAlign: "right", fontWeight: 900, fontSize: "0.86rem", color: "#4A3222" }}>
-          {item.score}
-        </td>
-      </tr>
-      {isExpanded && (
-        <tr style={{ borderBottom: "1px solid #EFECE6", background: "#FFFBF2" }}>
-          <td colSpan={7} style={{ padding: "0 12px 12px 36px" }}>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center" }}>
-              <span style={{ fontSize: "0.72rem", fontWeight: 800, color: "#785A3C" }}>
-                Funções servidas ({item.escalas} escalas inscritas):
+
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div
+              style={{
+                fontWeight: 800,
+                fontSize: "0.9rem",
+                color: theme.colors.textMain,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              {item.name}
+            </div>
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: "6px",
+                flexWrap: "wrap",
+                marginTop: "3px",
+                fontSize: "0.72rem",
+                fontWeight: 700,
+              }}
+            >
+              <span style={{ color: "#166534" }}>
+                ✓ {item.presencas} {item.presencas === 1 ? "presença" : "presenças"}
               </span>
-              {roleEntries.length === 0 ? (
-                <span style={{ fontSize: "0.74rem", color: "#999" }}>Nenhuma presença confirmada</span>
-              ) : (
-                roleEntries.map(([rName, qty]) => (
+              {item.specialPresences > 0 && (
+                <span style={{ color: "#92400E" }}>• ★ {item.specialPresences} (2+ pts)</span>
+              )}
+              {item.faltas > 0 && (
+                <span style={{ color: "#DC2626" }}>
+                  • {item.faltas} {item.faltas === 1 ? "falta" : "faltas"}
+                </span>
+              )}
+              <span style={{ color: pctColor }}>• {percent}%</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Direita: Pontos + Botão Funções */}
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexShrink: 0 }}>
+          <div
+            style={{
+              background: "#F5EFE6",
+              border: "1px solid #DFD3C0",
+              color: theme.colors.primary,
+              padding: "4px 10px",
+              borderRadius: "999px",
+              fontWeight: 900,
+              fontSize: "0.82rem",
+              whiteSpace: "nowrap",
+            }}
+          >
+            {item.score} <span style={{ fontSize: "0.66rem", fontWeight: 700 }}>pts</span>
+          </div>
+
+          <div
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "3px",
+              padding: "5px 8px",
+              borderRadius: "8px",
+              background: isExpanded ? theme.colors.primary : "#FAF8F5",
+              color: isExpanded ? "#FFFFFF" : "#785A3C",
+              border: `1px solid ${isExpanded ? theme.colors.primary : "#E5DEC9"}`,
+              fontSize: "0.7rem",
+              fontWeight: 800,
+            }}
+          >
+            <span>Funções</span>
+            {isExpanded ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+          </div>
+        </div>
+      </div>
+
+      {/* PAINEL EXPANDIDO: RAIO-X COMPLETO DE CADA FUNÇÃO EXERCIDA */}
+      {isExpanded && (
+        <div
+          style={{
+            padding: "0 14px 14px 14px",
+          }}
+        >
+          <div
+            style={{
+              background: "#FAF6F0",
+              border: "1px solid #E5DEC9",
+              borderRadius: "12px",
+              padding: "12px",
+              display: "flex",
+              flexDirection: "column",
+              gap: "10px",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "8px",
+                flexWrap: "wrap",
+              }}
+            >
+              <span
+                style={{
+                  fontSize: "0.72rem",
+                  fontWeight: 800,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.05em",
+                  color: "#4A3222",
+                }}
+              >
+                 Funções Exercidas no Período
+              </span>
+
+              <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                <span
+                  style={{
+                    fontSize: "0.7rem",
+                    fontWeight: 700,
+                    color: "#785A3C",
+                    background: "#FFFFFF",
+                    border: "1px solid #E5DEC9",
+                    padding: "2px 8px",
+                    borderRadius: "999px",
+                  }}
+                >
+                  {item.escalas} {item.escalas === 1 ? "escala inscrita" : "escalas inscritas"}
+                </span>
+
+                {item.substitutions > 0 && (
+                  <span
+                    style={{
+                      background: "#FEF3C7",
+                      border: "1px solid #FDE68A",
+                      borderRadius: "999px",
+                      padding: "2px 8px",
+                      fontSize: "0.7rem",
+                      fontWeight: 800,
+                      color: "#92400E",
+                    }}
+                  >
+                    🤝 {item.substitutions} {item.substitutions === 1 ? "substituição" : "substituições"}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {roleEntries.length === 0 ? (
+              <div
+                style={{
+                  background: "#FFFFFF",
+                  border: "1px dashed #DFD3C0",
+                  borderRadius: "10px",
+                  padding: "10px 12px",
+                  fontSize: "0.78rem",
+                  color: "#785A3C",
+                }}
+              >
+                {scheduledEntries.length > 0 ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <div style={{ fontWeight: 700 }}>
+                      ⏳ Ainda sem presenças concluídas neste período — funções já escaladas para os próximos dias:
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                      {scheduledEntries.map(([rName, qty]) => {
+                        const st = getRoleVisualStyle(rName);
+                        return (
+                          <span
+                            key={rName}
+                            style={{
+                              background: st.badgeBg,
+                              border: `1px solid ${st.badgeBorder}`,
+                              color: st.badgeText,
+                              padding: "3px 9px",
+                              borderRadius: "8px",
+                              fontSize: "0.74rem",
+                              fontWeight: 800,
+                            }}
+                          >
+                            {st.icon} {rName}: {qty}x
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <span>Nenhuma presença confirmada registrada para este(a) servo(a) no período selecionado.</span>
+                )}
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+                  gap: "8px",
+                }}
+              >
+                {roleEntries.map(([rName, qty]) => {
+                  const sharePct =
+                    item.presencas > 0 ? Math.round((qty / item.presencas) * 100) : 0;
+                  const st = getRoleVisualStyle(rName);
+
+                  return (
+                    <div
+                      key={rName}
+                      style={{
+                        background: "#FFFFFF",
+                        border: `1px solid ${st.badgeBorder}`,
+                        borderRadius: "10px",
+                        padding: "9px 11px",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "6px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: "6px",
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontSize: "0.8rem",
+                            fontWeight: 800,
+                            color: theme.colors.textMain,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "5px",
+                          }}
+                        >
+                          <span>{st.icon}</span>
+                          <span>{rName}</span>
+                        </span>
+
+                        <span
+                          style={{
+                            background: st.badgeBg,
+                            border: `1px solid ${st.badgeBorder}`,
+                            color: st.badgeText,
+                            borderRadius: "999px",
+                            padding: "2px 8px",
+                            fontSize: "0.72rem",
+                            fontWeight: 900,
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {qty}x <span style={{ fontWeight: 700, opacity: 0.85 }}>({sharePct}%)</span>
+                        </span>
+                      </div>
+
+                      <div
+                        style={{
+                          width: "100%",
+                          height: "6px",
+                          borderRadius: "999px",
+                          background: "#EFECE6",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${Math.max(8, sharePct)}%`,
+                            height: "100%",
+                            borderRadius: "999px",
+                            background: st.barGradient,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {roleEntries.length > 0 && scheduledEntries.length > 0 && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  flexWrap: "wrap",
+                  paddingTop: "4px",
+                  borderTop: "1px dashed #DFD3C0",
+                  fontSize: "0.72rem",
+                  color: "#785A3C",
+                }}
+              >
+                <span style={{ fontWeight: 700 }}>📅 Próximas escalas já agendadas:</span>
+                {scheduledEntries.map(([rName, qty]) => (
                   <span
                     key={rName}
                     style={{
                       background: "#FFFFFF",
                       border: "1px solid #E5DEC9",
-                      borderRadius: "999px",
-                      padding: "2px 9px",
-                      fontSize: "0.73rem",
+                      borderRadius: "6px",
+                      padding: "1px 7px",
                       fontWeight: 700,
-                      color: "#4A3222",
                     }}
                   >
-                    {rName}: <strong>{qty}x</strong>
+                    {rName}: {qty}x
                   </span>
-                ))
-              )}
-              {item.substitutions > 0 && (
-                <span
-                  style={{
-                    background: "#F3E8FF",
-                    border: "1px solid #D8B4FE",
-                    borderRadius: "999px",
-                    padding: "2px 9px",
-                    fontSize: "0.73rem",
-                    fontWeight: 800,
-                    color: "#6D28D9",
-                  }}
-                >
-                  🤝 {item.substitutions} substituição(ões)
-                </span>
-              )}
-            </div>
-          </td>
-        </tr>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
       )}
-    </>
+    </div>
   );
 }

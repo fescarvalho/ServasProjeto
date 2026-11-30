@@ -1,5 +1,12 @@
 import { prisma } from "../config/database";
 import { parseDateTime, parseDeadline } from "../utils/date.utils";
+import {
+    checkMassLimitExemption,
+    computeReleaseInfoForMass,
+    getScaleRulesConfig,
+    saveScaleRulesConfig,
+    ScaleRulesConfig,
+} from "./scaleRules.service";
 
 const PHOTO_DATA_PREFIX = "__MASS_PHOTO_DATA__:";
 const PHOTO_META_PREFIX = "__MASS_PHOTO_META__:";
@@ -151,7 +158,7 @@ export async function cleanupExpiredMassPhotos(force = false): Promise<Record<st
  * Get all masses with signups (select only necessary user fields to reduce mobile data payload by ~60%)
  */
 export async function getAllMasses() {
-    const [masses, photoMetaMap] = await Promise.all([
+    const [masses, photoMetaMap, rules] = await Promise.all([
         prisma.mass.findMany({
             include: {
                 signups: {
@@ -168,27 +175,82 @@ export async function getAllMasses() {
             orderBy: { date: "asc" },
         }),
         cleanupExpiredMassPhotos(),
+        getScaleRulesConfig(),
     ]);
 
-    return masses.map((m) => {
+    const now = new Date();
+    const manuallyClosedSet = new Set(rules.manuallyClosedMassIds || []);
+    const autoOpenedIds: string[] = [];
+
+    const enriched = masses.map((m) => {
         const photoMeta = photoMetaMap[m.id];
+        const isFutureMass = m.date >= now;
+        const { releaseDate, weekCycleKey } = computeReleaseInfoForMass(m.date, rules);
+        const exemptInfo = checkMassLimitExemption(m.date, rules);
+
+        let effectiveOpen = m.open;
+        if (
+            isFutureMass &&
+            !effectiveOpen &&
+            rules.autoReleaseEnabled &&
+            !manuallyClosedSet.has(m.id) &&
+            now >= releaseDate
+        ) {
+            effectiveOpen = true;
+            autoOpenedIds.push(m.id);
+        }
+
+        const scheduledOpenAt =
+            isFutureMass && !effectiveOpen && rules.autoReleaseEnabled && !manuallyClosedSet.has(m.id)
+                ? releaseDate.toISOString()
+                : null;
+
         return {
             ...m,
+            open: effectiveOpen,
+            scheduledOpenAt,
+            weekCycleKey,
+            limitExemptReason: exemptInfo.reason,
             hasPhoto: Boolean(photoMeta),
             photoUploadedBy: photoMeta?.uploadedByName || null,
             photoUploadedAt: photoMeta?.uploadedAt || null,
         };
     });
+
+    if (autoOpenedIds.length > 0) {
+        prisma.mass
+            .updateMany({
+                where: { id: { in: autoOpenedIds } },
+                data: { open: true },
+            })
+            .catch((err) => console.error("[AutoOpenMasses] Erro ao persistir abertura automática:", err));
+    }
+
+    return enriched;
 }
 
 /**
  * Create a new mass
  */
+function isTwoServerCommunityLocal(local?: string | null): boolean {
+    if (!local) return false;
+    const norm = local
+        .trim()
+        .toUpperCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+    return (
+        norm.includes("SAO FRANCISCO") ||
+        norm.includes("SANTA TEREZINHA") ||
+        norm.includes("SANTA TERESINHA")
+    );
+}
+
 export async function createMass(data: MassData) {
     const dateTime = parseDateTime(data.date, data.time);
     const deadline = parseDeadline(data.deadline);
     const brDay = new Date(dateTime.toLocaleString("en-US", { timeZone: "America/Sao_Paulo" })).getDay();
-    const defaultMax = brDay === 0 ? 5 : 4;
+    const defaultMax = isTwoServerCommunityLocal(data.local) ? 2 : brDay === 0 ? 5 : 4;
     const resolvedMaxServers = Number(data.maxServers) > 0 ? Number(data.maxServers) : defaultMax;
 
     return await prisma.mass.create({
@@ -456,6 +518,18 @@ export async function togglePublish(id: string, published: boolean) {
  * Toggle open status of a mass (allow/disallow signups)
  */
 export async function toggleOpen(id: string, open: boolean) {
+    const rules = await getScaleRulesConfig();
+    const closedSet = new Set(rules.manuallyClosedMassIds || []);
+    if (open) {
+        if (closedSet.delete(id)) {
+            await saveScaleRulesConfig({ manuallyClosedMassIds: Array.from(closedSet) });
+        }
+    } else {
+        if (!closedSet.has(id)) {
+            closedSet.add(id);
+            await saveScaleRulesConfig({ manuallyClosedMassIds: Array.from(closedSet) });
+        }
+    }
     return await prisma.mass.update({
         where: { id },
         data: { open },
