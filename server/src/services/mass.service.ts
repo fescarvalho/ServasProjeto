@@ -1,11 +1,11 @@
 import { prisma } from "../config/database";
 import { parseDateTime, parseDeadline } from "../utils/date.utils";
 import {
+    AUTO_RELEASE_START_WEEK_KEY,
     checkMassLimitExemption,
     computeReleaseInfoForMass,
     getScaleRulesConfig,
     saveScaleRulesConfig,
-    ScaleRulesConfig,
 } from "./scaleRules.service";
 
 const PHOTO_DATA_PREFIX = "__MASS_PHOTO_DATA__:";
@@ -188,20 +188,20 @@ export async function getAllMasses() {
         const { releaseDate, weekCycleKey } = computeReleaseInfoForMass(m.date, rules);
         const exemptInfo = checkMassLimitExemption(m.date, rules);
 
-        let effectiveOpen = m.open;
-        if (
+        const isAutoReleaseEligible =
             isFutureMass &&
-            !effectiveOpen &&
             rules.autoReleaseEnabled &&
-            !manuallyClosedSet.has(m.id) &&
-            now >= releaseDate
-        ) {
+            weekCycleKey >= AUTO_RELEASE_START_WEEK_KEY &&
+            !manuallyClosedSet.has(m.id);
+
+        let effectiveOpen = m.open;
+        if (!effectiveOpen && isAutoReleaseEligible && now >= releaseDate) {
             effectiveOpen = true;
             autoOpenedIds.push(m.id);
         }
 
         const scheduledOpenAt =
-            isFutureMass && !effectiveOpen && rules.autoReleaseEnabled && !manuallyClosedSet.has(m.id)
+            !effectiveOpen && isAutoReleaseEligible
                 ? releaseDate.toISOString()
                 : null;
 

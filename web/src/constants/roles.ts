@@ -83,7 +83,7 @@ export function inferGenderFromName(fullName: string): "M" | "F" {
   const maleExceptions = new Set([
     "luca", "lucas", "matheus", "mateus", "nicolas", "nikolas", "jonas", "elias",
     "isaias", "messias", "tobias", "josue", "noa", "noah", "davi", "levi", "yuri",
-    "kaua", "caua", "lucca", "gianluca", "jorge", "felipe", "guilherme", "henrique",
+    "kaua", "caua", "lucca", "gianluca", "jorge", "felipe", "filipe", "philippe", "philipe", "guilherme", "henrique",
     "pedro", "joao", "gabriel", "miguel", "rafael", "daniel", "samuel", "israel",
     "emanuel", "vitor", "victor", "arthur", "artur", "heitor", "igor",
     "caio", "theo", "teo", "enzo", "lorenzo", "bernardo", "leonardo", "eduardo",

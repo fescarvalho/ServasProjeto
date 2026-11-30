@@ -172,6 +172,39 @@ export function isExemptFromAutoInactivation(email?: string | null, name?: strin
     return false;
 }
 
+export function resolveUserGender(
+    userId?: string | null,
+    fullName?: string | null,
+    gendersMap?: Record<string, "M" | "F">
+): "M" | "F" {
+    if (userId && gendersMap && gendersMap[userId]) {
+        return gendersMap[userId];
+    }
+    const first = normalizeNameToken((fullName || "").trim().split(/\s+/)[0] || "");
+    if (!first) return "F";
+
+    const maleNames = new Set([
+        "luca", "lucas", "matheus", "mateus", "nicolas", "nikolas", "jonas", "elias",
+        "isaias", "messias", "tobias", "josue", "noa", "noah", "davi", "levi", "yuri",
+        "kaua", "caua", "lucca", "gianluca", "jorge", "felipe", "filipe", "philippe", "philipe",
+        "guilherme", "henrique", "pedro", "joao", "gabriel", "miguel", "rafael", "daniel",
+        "samuel", "israel", "emanuel", "vitor", "victor", "arthur", "artur", "heitor", "igor",
+        "caio", "theo", "teo", "enzo", "lorenzo", "bernardo", "leonardo", "eduardo",
+        "ricardo", "fernando", "breno", "bruno", "diego", "diogo", "thiago", "tiago",
+        "rodrigo", "gustavo", "otavio", "flavio", "julio", "marcio", "sergio", "fabricio",
+        "mauricio", "vinicius", "luiz", "luis", "carlos", "marcos", "paulo", "andrey",
+        "andre", "alexandre", "antonio", "francisco", "jose", "benicio", "murilo", "danilo",
+    ]);
+    if (maleNames.has(first)) return "M";
+    if (first.endsWith("a") || first.endsWith("ane") || first.endsWith("elle") || first.endsWith("ele")) {
+        return "F";
+    }
+    if (first.endsWith("o") || first.endsWith("os") || first.endsWith("or") || first.endsWith("el")) {
+        return "M";
+    }
+    return "F";
+}
+
 /**
  * Lê os metadados persistidos (gênero, indisponibilidades e data de reativação)
  */

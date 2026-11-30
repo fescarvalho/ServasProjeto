@@ -1004,8 +1004,12 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
     return `🔒 ABRE ${wk} ${dm} ÀS ${hm}`;
   };
 
-  const getMassLimitBlockLabel = (mass: Mass, vagasRestantes: number): string | null => {
-    if (!scaleRules.limitsEnabled || mass.limitExemptReason) return null;
+  const getMassLimitBlockLabel = (
+    mass: Mass,
+    vagasRestantes: number,
+    isFirstMaleForSolemnity = false
+  ): string | null => {
+    if (!scaleRules.limitsEnabled || mass.limitExemptReason || isFirstMaleForSolemnity) return null;
     const hoursUntil = (new Date(mass.date).getTime() - Date.now()) / (1000 * 60 * 60);
     if (
       scaleRules.lastMinuteUnlockHours > 0 &&
@@ -2274,11 +2278,47 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                             const botaoDesabilitado = prazoEncerrado || !estaAberto;
                             const isInativa = prazoEncerrado;
 
+                            const myGender = getUserGender(user.id, user.name);
+                            const confirmedMalesCount = mass.signups
+                              ? mass.signups.filter(
+                                  (s: any) =>
+                                    s.status !== "RESERVA" &&
+                                    getUserGender(s.userId, s.user?.name) === "M"
+                                ).length
+                              : 0;
+                            const hoursUntilMass =
+                              (new Date(mass.date).getTime() - Date.now()) / (1000 * 60 * 60);
+                            const unlockWindowHours =
+                              scaleRules.lastMinuteUnlockHours > 0 ? scaleRules.lastMinuteUnlockHours : 24;
+
+                            // Reserva a última vaga de Solenidades (3+ vagas) para um Servo (M - Turiferário) até 24h antes
+                            const isTuriferarioSlotReservedForMale =
+                              Boolean(mass.isSolemnity) &&
+                              mass.maxServers >= 3 &&
+                              confirmedMalesCount === 0 &&
+                              !lotado &&
+                              totalConfirmados >= mass.maxServers - 1 &&
+                              hoursUntilMass > unlockWindowHours;
+
+                            const isBlockedByTuriferarioSlot =
+                              !jaEstouInscrita &&
+                              estaAberto &&
+                              !prazoEncerrado &&
+                              isTuriferarioSlotReservedForMale &&
+                              myGender !== "M";
+
+                            const isFirstMaleForSolemnity =
+                              Boolean(mass.isSolemnity) &&
+                              mass.maxServers >= 3 &&
+                              confirmedMalesCount === 0 &&
+                              myGender === "M" &&
+                              vagasRestantes > 0;
+
                             const myUnavForDay = myUnavailabilities.find((u) => u.date === group.dateKey);
                             const isBlockedByUnav = !jaEstouInscrita && Boolean(myUnavForDay);
                             const isBlockedBySuspension = !jaEstouInscrita && isSuspendedForDate(group.dateKey);
                             const limitBlockLabel = !jaEstouInscrita && estaAberto && !prazoEncerrado
-                              ? getMassLimitBlockLabel(mass, vagasRestantes)
+                              ? getMassLimitBlockLabel(mass, vagasRestantes, isFirstMaleForSolemnity)
                               : null;
                             const isBlockedByFullNoReserve =
                               !jaEstouInscrita && lotado && !scaleRules.reserveEnabled;
@@ -2286,6 +2326,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                               botaoDesabilitado ||
                               isBlockedByUnav ||
                               isBlockedBySuspension ||
+                              isBlockedByTuriferarioSlot ||
                               Boolean(limitBlockLabel) ||
                               isBlockedByFullNoReserve;
 
@@ -2317,6 +2358,9 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                             } else if (prazoEncerrado) {
                               btnClass = "btn-disabled";
                               btnText = "ENCERRADO";
+                            } else if (isBlockedByTuriferarioSlot) {
+                              btnClass = "btn-disabled";
+                              btnText = "🔥 VAGA RESERVADA P/ TURIFERÁRIO";
                             } else if (lotado && !scaleRules.reserveEnabled) {
                               btnClass = "btn-disabled";
                               btnText = "VAGAS ESGOTADAS";
@@ -2364,6 +2408,13 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                 bg: "#F5EFE6",
                                 color: "#785A3C",
                                 border: "#E5DEC9",
+                              };
+                            } else if (!prazoEncerrado && isTuriferarioSlotReservedForMale) {
+                              statusPill = {
+                                label: "🔥 1 vaga (Turiferário)",
+                                bg: "#FFEDD5",
+                                color: "#9A3412",
+                                border: "#FED7AA",
                               };
                             } else if (!prazoEncerrado && !lotado) {
                               statusPill = {

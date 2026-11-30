@@ -1,7 +1,8 @@
 import { prisma } from "../config/database";
 import { SIGNUP_STATUS } from "../constants";
-import { getActiveScaleSuspension } from "./user.service";
+import { getActiveScaleSuspension, getSystemUserMeta, resolveUserGender } from "./user.service";
 import {
+    AUTO_RELEASE_START_WEEK_KEY,
     checkMassLimitExemption,
     computeReleaseInfoForMass,
     getScaleRulesConfig,
@@ -39,6 +40,11 @@ export async function toggleSignup(userId: string, massId: string, isAdmin: bool
         include: {
             signups: {
                 orderBy: { createdAt: "asc" },
+                include: {
+                    user: {
+                        select: { id: true, name: true },
+                    },
+                },
             },
         },
     });
@@ -52,11 +58,15 @@ export async function toggleSignup(userId: string, massId: string, isAdmin: bool
     const manuallyClosedSet = new Set(rules.manuallyClosedMassIds || []);
     const { releaseDate, weekCycleKey: targetWeekCycleKey } = computeReleaseInfoForMass(mass.date, rules);
 
-    const isAutoOpenedNow =
+    const isAutoReleaseEligible =
         mass.date >= now &&
-        !mass.open &&
         rules.autoReleaseEnabled &&
-        !manuallyClosedSet.has(mass.id) &&
+        targetWeekCycleKey >= AUTO_RELEASE_START_WEEK_KEY &&
+        !manuallyClosedSet.has(mass.id);
+
+    const isAutoOpenedNow =
+        !mass.open &&
+        isAutoReleaseEligible &&
         now >= releaseDate;
 
     if (isAutoOpenedNow) {
@@ -67,7 +77,7 @@ export async function toggleSignup(userId: string, massId: string, isAdmin: bool
 
     // Check if mass is open for signups (bypass for ADMIN)
     if (!isEffectivelyOpen && !isAdmin) {
-        if (rules.autoReleaseEnabled && !manuallyClosedSet.has(mass.id) && now < releaseDate) {
+        if (isAutoReleaseEligible && now < releaseDate) {
             const relDay = releaseDate.toLocaleDateString("pt-BR", {
                 timeZone: "America/Sao_Paulo",
                 day: "2-digit",
@@ -110,7 +120,12 @@ export async function toggleSignup(userId: string, massId: string, isAdmin: bool
     ).length;
 
     if (!isAdmin) {
-        const suspension = await getActiveScaleSuspension(userId, mass.date);
+        const [suspension, userMeta, joiningUser] = await Promise.all([
+            getActiveScaleSuspension(userId, mass.date),
+            getSystemUserMeta(),
+            prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true } }),
+        ]);
+
         if (suspension) {
             const untilBr = new Date(suspension.until + "T12:00:00").toLocaleDateString("pt-BR");
             throw new Error(
@@ -118,10 +133,41 @@ export async function toggleSignup(userId: string, massId: string, isAdmin: bool
             );
         }
 
-        // Verifica limites mensais (6) e semanais (2), respeitando exceções litúrgicas e repescagem de 24h
-        if (rules.limitsEnabled) {
+        const hoursUntilMass = (mass.date.getTime() - now.getTime()) / (1000 * 60 * 60);
+        const unlockWindowHours = rules.lastMinuteUnlockHours > 0 ? rules.lastMinuteUnlockHours : 24;
+        const isJoiningMale = resolveUserGender(userId, joiningUser?.name, userMeta.genders) === "M";
+
+        const confirmedMalesCount = mass.signups.filter(
+            (s) =>
+                s.status === SIGNUP_STATUS.CONFIRMED &&
+                resolveUserGender(s.userId, s.user?.name, userMeta.genders) === "M"
+        ).length;
+
+        // Em Missas Solenes (3+ vagas), reserva automaticamente 1 vaga para Servo (M - Turiferário) até 24h antes
+        if (
+            mass.isSolemnity &&
+            mass.maxServers >= 3 &&
+            confirmedMalesCount === 0 &&
+            !isJoiningMale &&
+            hoursUntilMass > unlockWindowHours &&
+            confirmedCount >= mass.maxServers - 1
+        ) {
+            throw new Error(
+                `A última vaga desta Missa Solene está reservada para um Servo (Turiferário). Faltando ${unlockWindowHours}h para a missa, caso nenhum menino tenha preenchido, a vaga abre para todas!`
+            );
+        }
+
+        // Exceção de limite para garantir o Turiferário: se a Solenidade ainda está com 0 meninos, meninos podem assumir mesmo no limite
+        const isFirstMaleForSolemnity =
+            Boolean(mass.isSolemnity) &&
+            mass.maxServers >= 3 &&
+            confirmedMalesCount === 0 &&
+            isJoiningMale &&
+            confirmedCount < mass.maxServers;
+
+        // Verifica limites mensais (6) e semanais (2), respeitando exceções litúrgicas, Turiferário de Solenidade e repescagem de 24h
+        if (rules.limitsEnabled && !isFirstMaleForSolemnity) {
             const exemptInfo = checkMassLimitExemption(mass.date, rules);
-            const hoursUntilMass = (mass.date.getTime() - now.getTime()) / (1000 * 60 * 60);
             const isLastMinuteUnlock =
                 rules.lastMinuteUnlockHours > 0 &&
                 hoursUntilMass <= rules.lastMinuteUnlockHours &&

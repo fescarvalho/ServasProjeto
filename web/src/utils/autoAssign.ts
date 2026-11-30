@@ -249,7 +249,51 @@ export function autoAssign(
         "Matraca": localSignups.filter((s) => s.status === "CONFIRMADO" && s.role === "Matraca").length,
     };
 
+    // Em Solenidades sem Turiferário ainda definido, garante 1 menino na seleção (se houver inscrito)
+    // e atribui Turiferário PRIMEIRO para não gastar o único menino em outra função!
+    if (targetMass.isSolemnity && maxServers >= 3 && roleDistribution["Turiferário"] < 1 && remainingSlots > 0) {
+        const hasMaleInSelected = selectedCandidates.some(
+            (c) => getUserGender(c.signup.userId, c.signup.user?.name) === "M"
+        );
+        if (!hasMaleInSelected) {
+            const firstAvailableMale = candidatesMetrics
+                .slice(remainingSlots)
+                .find((c) => getUserGender(c.signup.userId, c.signup.user?.name) === "M");
+            if (firstAvailableMale && selectedCandidates.length > 0) {
+                selectedCandidates[selectedCandidates.length - 1] = firstAvailableMale;
+            }
+        }
+
+        const maleCandidates = selectedCandidates.filter(
+            (c) => getUserGender(c.signup.userId, c.signup.user?.name) === "M"
+        );
+        if (maleCandidates.length > 0) {
+            let bestTuriferario = maleCandidates[0];
+            let bestTurifScore = Infinity;
+            for (const cand of maleCandidates) {
+                const freq = cand.metrics.roleFrequencies["Turiferário"] ?? 0;
+                const streak = getConsecutiveRoleStreak(
+                    cand.signup.userId,
+                    targetMass.id,
+                    targetMass.date,
+                    "Turiferário",
+                    allMasses
+                );
+                const score = freq + (streak.count >= 3 ? 1000 : 0);
+                if (score < bestTurifScore) {
+                    bestTurifScore = score;
+                    bestTuriferario = cand;
+                }
+            }
+            bestTuriferario.signup.role = "Turiferário";
+            bestTuriferario.signup.status = "CONFIRMADO";
+            roleDistribution["Turiferário"] += 1;
+        }
+    }
+
     selectedCandidates.forEach(({ signup, metrics }) => {
+        if (signup.role && signup.status === "CONFIRMADO") return; // Já alocado (ex: Turiferário acima)
+
         let allowedRoles: string[] = [];
         const isMale = getUserGender(signup.userId, signup.user?.name) === "M";
 
@@ -260,7 +304,7 @@ export function autoAssign(
             allowedRoles.push("Librífera");
         }
 
-        // Em Solenidades com mais vagas, inclui Turiferário (apenas para homens) e Naveteiro
+        // Em Solenidades com 4+ vagas, inclui Naveteiro (e eventual Turiferário se sobrar)
         if (targetMass.isSolemnity && maxServers >= 4 && allowedRoles.length === 0) {
             if (isMale && roleDistribution["Turiferário"] < 1) {
                 allowedRoles.push("Turiferário");

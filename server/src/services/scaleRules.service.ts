@@ -3,6 +3,9 @@ import { prisma } from "../config/database";
 const SCALE_RULES_PREFIX = "__SYS_SCALE_RULES__:";
 const RULES_CACHE_TTL_MS = 15 * 1000;
 
+// A liberação semanal automática passa a valer a partir de Segunda-feira, 07/12/2026 às 19h00
+export const AUTO_RELEASE_START_WEEK_KEY = "2026-12-07";
+
 export interface ScaleRulesConfig {
     autoReleaseEnabled: boolean;
     releaseDayOfWeek: number; // 0 = Domingo, 1 = Segunda, ..., 6 = Sábado
