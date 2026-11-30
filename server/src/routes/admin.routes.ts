@@ -68,7 +68,10 @@ router.get("/logs", authMiddleware, async (req, res) => {
             where: {
                 user: {
                     role: {
-                        not: "em_formacao",
+                        notIn: ["ADMIN", "em_formacao", "INATIVO"],
+                    },
+                    email: {
+                        notIn: ["teste@servas.com", "formacao@serva.com", "formacao2026@servos.com"],
                     },
                 },
             },
@@ -81,6 +84,7 @@ router.get("/logs", authMiddleware, async (req, res) => {
             },
         });
 
+        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
         return success(res, logs);
     } catch (error) {
         console.error("Error fetching login logs:", error);

@@ -5,6 +5,56 @@ import { env } from "../config/env";
 import { checkAndAutoInactivateUser } from "./user.service";
 
 const BCRYPT_HASH_REGEX = /^\$2[aby]\$\d{2}\$/;
+const ACCESS_LOG_COOLDOWN_MS = 30 * 60 * 1000; // 30 minutos entre registros da mesma sessão
+const IGNORED_LOG_EMAILS = new Set([
+    "teste@servas.com",
+    "formacao@serva.com",
+    "formacao2026@servos.com",
+]);
+const lastAccessLoggedByUser = new Map<string, number>();
+
+/**
+ * Registra o acesso de um(a) servo(a) ativo(a), inclusive quando abre o app já logado(a) (PWA/sessão salva),
+ * evitando duplicatas dentro de uma janela de 30 minutos.
+ */
+export async function recordUserAccess(
+    userId: string,
+    role?: string | null,
+    email?: string | null
+): Promise<void> {
+    if (!userId) return;
+    if (!role || role === "ADMIN" || role === "em_formacao" || role === "INATIVO") {
+        return;
+    }
+    const cleanEmail = (email || "").trim().toLowerCase();
+    if (cleanEmail && IGNORED_LOG_EMAILS.has(cleanEmail)) {
+        return;
+    }
+
+    const now = Date.now();
+    const cachedLast = lastAccessLoggedByUser.get(userId);
+    if (cachedLast && now - cachedLast < ACCESS_LOG_COOLDOWN_MS) {
+        return;
+    }
+
+    try {
+        const latest = await prisma.loginLog.findFirst({
+            where: { userId },
+            orderBy: { timestamp: "desc" },
+            select: { timestamp: true },
+        });
+
+        if (latest && now - latest.timestamp.getTime() < ACCESS_LOG_COOLDOWN_MS) {
+            lastAccessLoggedByUser.set(userId, latest.timestamp.getTime());
+            return;
+        }
+
+        await prisma.loginLog.create({ data: { userId } });
+        lastAccessLoggedByUser.set(userId, now);
+    } catch (logError: any) {
+        console.error("[LoginLog] Falha ao registrar acesso:", logError?.message);
+    }
+}
 
 interface LoginData {
     email: string;
@@ -63,14 +113,8 @@ export async function login(data: LoginData): Promise<UserResponse | null> {
         throw new Error("USER_INATIVO_3_MESES");
     }
 
-    // Registrar log de acesso apenas para Servas (não Admin e não em_formacao)
-    if (user.role !== "ADMIN" && user.role !== "em_formacao") {
-        try {
-            await prisma.loginLog.create({ data: { userId: user.id } });
-        } catch (logError: any) {
-            console.error("[LoginLog] Falha ao registrar acesso:", logError?.message);
-        }
-    }
+    // Registrar log de acesso apenas para Servas/Servos ativos (com janela de 30 min contra duplicatas)
+    await recordUserAccess(user.id, user.role, user.email);
 
     const token = generateToken(user.id);
 

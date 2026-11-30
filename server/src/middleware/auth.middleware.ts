@@ -3,6 +3,7 @@ import jwt from "jsonwebtoken";
 import { env } from "../config/env";
 import { prisma } from "../config/database";
 import { unauthorized } from "../utils/response.utils";
+import { recordUserAccess } from "../services/auth.service";
 
 /**
  * Authentication middleware
@@ -38,13 +39,14 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
     try {
         let user = await prisma.user.findUnique({
             where: { id: decoded.id },
-            select: { role: true },
+            select: { role: true, email: true },
         });
 
         if (!user || user.role === "INATIVO") {
             return unauthorized(res, "Cadastro inativo ou inválido");
         }
 
+        await recordUserAccess(decoded.id, user.role, user.email);
         req.userId = decoded.id;
         return next();
     } catch (dbErr) {
@@ -52,11 +54,12 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
         try {
             const userRetry = await prisma.user.findUnique({
                 where: { id: decoded.id },
-                select: { role: true },
+                select: { role: true, email: true },
             });
             if (!userRetry || userRetry.role === "INATIVO") {
                 return unauthorized(res, "Cadastro inativo ou inválido");
             }
+            await recordUserAccess(decoded.id, userRetry.role, userRetry.email);
             req.userId = decoded.id;
             return next();
         } catch {
