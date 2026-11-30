@@ -67,8 +67,11 @@ export interface RankedMonthlyCandidate {
     name: string;
     score: number;
     totalPresences: number;
+    substitutions: number;
     specialPresences: number;
     absences: number;
+    yearlyPresences: number;
+    lastWonSortKey: string; // "" = nunca ganhou; "YYYY-MM" = último mês em que ganhou (menor = há mais tempo sem ganhar)
     firstSignupMs: number;
 }
 
@@ -175,23 +178,41 @@ async function saveSystemPrizeState(state: SystemPrizeState): Promise<void> {
 
 /**
  * Calcula o ranking completo de um mês (year, month 0..11 no fuso America/Sao_Paulo)
- * Critérios de ordenação:
- * 1º Maior pontuação (score)
- * 2º Mais escalas totais com presença (totalPresences)
- * 3º Mais escalas de 2+ pontos (specialPresences)
- * 4º Menos faltas no mês (absences)
- * 5º Inscrição mais antiga no mês (desempate determinístico)
+ * Escada oficial de mérito e desempate:
+ * 1º Maior pontuação no mês (score)
+ * 2º Mais escalas totais servidas no mês (totalPresences)
+ * 3º Mais substituições realizadas no mês (substitutions — ajuda a colegas)
+ * 4º Mais escalas de 2+ pontos no mês (specialPresences)
+ * 5º Menos faltas no mês (absences)
+ * 6º Quem nunca ganhou ou está há mais tempo sem ganhar o prêmio mensal (lastWonSortKey asc)
+ * 7º Maior número de presenças acumuladas no ano até o mês (yearlyPresences)
  */
 export async function computeRawMonthRanking(
     year: number,
-    monthZeroBased: number
+    monthZeroBased: number,
+    existingState?: SystemPrizeState
 ): Promise<RankedMonthlyCandidate[]> {
-    const rangeStart = new Date(Date.UTC(year, monthZeroBased, 1, 0, 0, 0) - 48 * 3600 * 1000);
+    const state = existingState || (await getSystemPrizeState());
+    const targetYmKey = formatYmKey(year, monthZeroBased);
+
+    // Mapeia o último mês ("YYYY-MM") anterior ao mês avaliado em que cada servo ganhou prêmio
+    const lastWonByUser: Record<string, string> = {};
+    for (const c of Object.values(state.claims || {})) {
+        if (!c || c.ymKey === TEST_CLAIM_KEY || !c.winnerId) continue;
+        const cYm = formatYmKey(c.year, c.month);
+        if (cYm >= targetYmKey) continue;
+        if (!lastWonByUser[c.winnerId] || cYm > lastWonByUser[c.winnerId]) {
+            lastWonByUser[c.winnerId] = cYm;
+        }
+    }
+
+    // Busca desde 1º de janeiro do ano até o fim do mês avaliado para também somar presenças acumuladas no ano
+    const yearStart = new Date(Date.UTC(year, 0, 1, 0, 0, 0) - 48 * 3600 * 1000);
     const rangeEnd = new Date(Date.UTC(year, monthZeroBased + 1, 1, 0, 0, 0) + 48 * 3600 * 1000);
 
     const masses = await prisma.mass.findMany({
         where: {
-            date: { gte: rangeStart, lte: rangeEnd },
+            date: { gte: yearStart, lte: rangeEnd },
         },
         include: {
             signups: {
@@ -206,13 +227,18 @@ export async function computeRawMonthRanking(
 
     const now = new Date();
     const map: Record<string, RankedMonthlyCandidate> = {};
+    const yearlyMap: Record<string, number> = {};
 
     for (const mass of masses) {
+        if (mass.name?.includes("Ajuste de Pontos")) continue;
         const brDate = new Date(mass.date.toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
-        if (brDate.getFullYear() !== year || brDate.getMonth() !== monthZeroBased) {
+        const mYear = brDate.getFullYear();
+        const mMonth = brDate.getMonth();
+        if (mYear !== year || mMonth > monthZeroBased) {
             continue;
         }
 
+        const isTargetMonth = mMonth === monthZeroBased;
         const isPast = mass.date < now;
         const pts = getMassPointsForDate(mass.date, mass.points);
 
@@ -224,14 +250,23 @@ export async function computeRawMonthRanking(
                 continue;
             }
 
+            if (signup.present) {
+                yearlyMap[u.id] = (yearlyMap[u.id] || 0) + 1;
+            }
+
+            if (!isTargetMonth) continue;
+
             if (!map[u.id]) {
                 map[u.id] = {
                     userId: u.id,
                     name: u.name,
                     score: 0,
                     totalPresences: 0,
+                    substitutions: 0,
                     specialPresences: 0,
                     absences: 0,
+                    yearlyPresences: 0,
+                    lastWonSortKey: lastWonByUser[u.id] || "",
                     firstSignupMs: signup.createdAt ? signup.createdAt.getTime() : Number.MAX_SAFE_INTEGER,
                 };
             } else if (signup.createdAt && signup.createdAt.getTime() < map[u.id].firstSignupMs) {
@@ -241,6 +276,9 @@ export async function computeRawMonthRanking(
             if (signup.present) {
                 map[u.id].score += pts;
                 map[u.id].totalPresences += 1;
+                if (signup.isSubstitution) {
+                    map[u.id].substitutions += 1;
+                }
                 if (pts >= 2) {
                     map[u.id].specialPresences += 1;
                 }
@@ -250,14 +288,22 @@ export async function computeRawMonthRanking(
         }
     }
 
+    for (const candidate of Object.values(map)) {
+        candidate.yearlyPresences = yearlyMap[candidate.userId] || candidate.totalPresences;
+    }
+
     return Object.values(map)
         .filter((c) => c.totalPresences > 0 && c.score > 0)
         .sort((a, b) => {
             if (b.score !== a.score) return b.score - a.score;
             if (b.totalPresences !== a.totalPresences) return b.totalPresences - a.totalPresences;
+            if (b.substitutions !== a.substitutions) return b.substitutions - a.substitutions;
             if (b.specialPresences !== a.specialPresences) return b.specialPresences - a.specialPresences;
             if (a.absences !== b.absences) return a.absences - b.absences;
-            if (a.firstSignupMs !== b.firstSignupMs) return a.firstSignupMs - b.firstSignupMs;
+            if (a.lastWonSortKey !== b.lastWonSortKey) {
+                return a.lastWonSortKey.localeCompare(b.lastWonSortKey);
+            }
+            if (b.yearlyPresences !== a.yearlyPresences) return b.yearlyPresences - a.yearlyPresences;
             return a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });
         });
 }
@@ -288,7 +334,7 @@ export async function resolveMonthlyWinner(
         }
     }
 
-    const ranking = await computeRawMonthRanking(year, monthZeroBased);
+    const ranking = await computeRawMonthRanking(year, monthZeroBased, state);
     if (ranking.length === 0) {
         return {
             ymKey,
@@ -308,8 +354,11 @@ export async function resolveMonthlyWinner(
                 name: state.claims[ymKey].winnerName,
                 score: state.claims[ymKey].score,
                 totalPresences: state.claims[ymKey].totalPresences,
+                substitutions: 0,
                 specialPresences: state.claims[ymKey].specialPresences,
                 absences: 0,
+                yearlyPresences: state.claims[ymKey].totalPresences,
+                lastWonSortKey: "",
                 firstSignupMs: 0,
             };
         const skipped =

@@ -1293,11 +1293,11 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
     let bg = "#FAF8F5";
     let color = "#5A4332";
     let border = "#E5DEC9";
-    if (days >= 60) {
+    if (days >= 25) {
       bg = "#FEE2E2";
       color = "#991B1B";
       border = "#FECACA";
-    } else if (days >= 30) {
+    } else if (days >= 15) {
       bg = "#FEF3C7";
       color = "#B45309";
       border = "#FDE68A";

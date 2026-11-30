@@ -187,13 +187,14 @@ export function StatisticsModal({ masses, onClose }: StatisticsModalProps) {
     };
   }, [masses, periodMode, selectedMonth, selectedYear]);
 
-  // Ranking oficial seguindo a regra: 1º Pontos, 2º Mais escalas totais, 3º Mais escalas 2+ pts, 4º Menos faltas
+  // Ranking oficial seguindo a escada de mérito: 1º Pontos, 2º Escalas totais, 3º Substituições, 4º Escalas 2+ pts, 5º Menos faltas
   const officialRanked = useMemo(() => {
     return [...stats]
       .filter((s) => s.presencas > 0)
       .sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score;
         if (b.presencas !== a.presencas) return b.presencas - a.presencas;
+        if (b.substitutions !== a.substitutions) return b.substitutions - a.substitutions;
         if (b.specialPresences !== a.specialPresences) return b.specialPresences - a.specialPresences;
         if (a.faltas !== b.faltas) return a.faltas - b.faltas;
         return a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" });

@@ -15,29 +15,36 @@ const lastAccessLoggedByUser = new Map<string, number>();
 
 /**
  * Registra o acesso de um(a) servo(a) ativo(a), inclusive quando abre o app já logado(a) (PWA/sessão salva),
- * evitando duplicatas dentro de uma janela de 30 minutos.
+ * evitando duplicatas dentro de uma janela de 30 minutos e validando inatividade de 30 dias.
+ * Retorna true caso o usuário tenha acabado de ser inativado automaticamente por 1 mês sem escalas.
  */
 export async function recordUserAccess(
     userId: string,
     role?: string | null,
-    email?: string | null
-): Promise<void> {
-    if (!userId) return;
+    email?: string | null,
+    name?: string | null
+): Promise<boolean> {
+    if (!userId) return false;
     if (!role || role === "ADMIN" || role === "em_formacao" || role === "INATIVO") {
-        return;
+        return false;
     }
     const cleanEmail = (email || "").trim().toLowerCase();
     if (cleanEmail && IGNORED_LOG_EMAILS.has(cleanEmail)) {
-        return;
+        return false;
     }
 
     const now = Date.now();
     const cachedLast = lastAccessLoggedByUser.get(userId);
     if (cachedLast && now - cachedLast < ACCESS_LOG_COOLDOWN_MS) {
-        return;
+        return false;
     }
 
     try {
+        const wasInactivated = await checkAndAutoInactivateUser(userId, role, email, undefined, name);
+        if (wasInactivated) {
+            return true;
+        }
+
         const latest = await prisma.loginLog.findFirst({
             where: { userId },
             orderBy: { timestamp: "desc" },
@@ -46,7 +53,7 @@ export async function recordUserAccess(
 
         if (latest && now - latest.timestamp.getTime() < ACCESS_LOG_COOLDOWN_MS) {
             lastAccessLoggedByUser.set(userId, latest.timestamp.getTime());
-            return;
+            return false;
         }
 
         await prisma.loginLog.create({ data: { userId } });
@@ -54,6 +61,7 @@ export async function recordUserAccess(
     } catch (logError: any) {
         console.error("[LoginLog] Falha ao registrar acesso:", logError?.message);
     }
+    return false;
 }
 
 interface LoginData {

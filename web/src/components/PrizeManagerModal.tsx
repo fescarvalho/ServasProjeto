@@ -566,8 +566,8 @@ export function PrizeManagerModal({ onClose, onUpdated }: PrizeManagerModalProps
                                         ))}
                                     </div>
 
-                                    <div style={{ fontSize: "0.72rem", color: "#8C7360", background: "#FAF8F5", padding: "8px 10px", borderRadius: "8px" }}>
-                                        <strong>Regras ativas de desempate:</strong> 1º Pontuação do mês → 2º Mais escalas totais → 3º Mais escalas de 2+ pontos → 4º Menos faltas. Quem venceu no mês anterior não pode vencer no mês seguinte.
+                                    <div style={{ fontSize: "0.72rem", color: "#8C7360", background: "#FAF8F5", padding: "8px 10px", borderRadius: "8px", lineHeight: 1.4 }}>
+                                        <strong>Escada oficial de desempate:</strong> 1º Pontuação do mês → 2º Mais escalas servidas → 3º Mais substituições (ajuda a colegas) → 4º Mais missas de 2+ pts → 5º Menos faltas → 6º Há mais tempo sem ganhar → 7º Maior presença acumulada no ano. Quem venceu no mês anterior não vence no mês seguinte consecutivo.
                                     </div>
 
                                     <button

@@ -18,9 +18,9 @@ export async function login(req: Request, res: Response) {
 
         return success(res, result);
     } catch (error: any) {
-        if (error?.message === "USER_INATIVO_3_MESES") {
+        if (error?.message === "USER_INATIVO_3_MESES" || error?.message === "USER_INATIVO_1_MES") {
             return res.status(403).json({
-                error: "Seu acesso foi bloqueado automaticamente por ficar mais de 3 meses sem escalas. Procure a coordenação para reativar seu cadastro.",
+                error: "Seu acesso foi bloqueado automaticamente por ficar mais de 1 mês sem escalas. Procure a coordenação para reativar seu cadastro.",
             });
         }
         if (error?.message === "USER_INATIVO") {

@@ -139,9 +139,9 @@ export function getBrazilTodayStr(): string {
     return new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 }
 
-const INACTIVITY_DAYS = 90; // 3 meses sem escalas
+const INACTIVITY_DAYS = 30; // 1 mês (30 dias) sem escalas
 
-// E-mails isentos do bloqueio automático de 3 meses sem escalas
+// E-mails isentos do bloqueio automático de 1 mês sem escalas
 const EXEMPT_AUTO_INACTIVE_EMAILS = new Set([
     "alice@serva.com",
     "camilla@serva.com",
