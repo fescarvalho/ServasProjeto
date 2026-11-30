@@ -12,7 +12,7 @@ export interface ScaleRulesConfig {
     releaseTime: string; // "HH:MM" (fuso America/Sao_Paulo)
     reserveEnabled: boolean; // Fila de espera / cadastro de reserva (desativado temporariamente por padrão)
     limitsEnabled: boolean;
-    monthlyLimit: number; // padrão: 6
+    monthlyLimit: number; // padrão: 8
     weeklyLimit: number; // padrão: 2
     lastMinuteUnlockHours: number; // padrão: 24 (libera vagas ociosas 24h antes)
     exemptHolyWeek: boolean; // Semana Santa (Domingo de Ramos até Domingo de Páscoa)
@@ -26,7 +26,7 @@ export const DEFAULT_SCALE_RULES: ScaleRulesConfig = {
     releaseTime: "19:00", // 19h00
     reserveEnabled: false, // Desativado temporariamente conforme solicitação da coordenação
     limitsEnabled: true,
-    monthlyLimit: 6,
+    monthlyLimit: 8,
     weeklyLimit: 2,
     lastMinuteUnlockHours: 24,
     exemptHolyWeek: true,

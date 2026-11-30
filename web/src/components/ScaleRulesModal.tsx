@@ -28,7 +28,7 @@ export function ScaleRulesModal({ onClose, onSaved }: ScaleRulesModalProps) {
         releaseTime: "19:00",
         reserveEnabled: false,
         limitsEnabled: true,
-        monthlyLimit: 6,
+        monthlyLimit: 8,
         weeklyLimit: 2,
         lastMinuteUnlockHours: 24,
         exemptHolyWeek: true,
