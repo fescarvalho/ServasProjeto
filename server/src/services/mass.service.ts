@@ -187,11 +187,14 @@ export async function getAllMasses() {
 export async function createMass(data: MassData) {
     const dateTime = parseDateTime(data.date, data.time);
     const deadline = parseDeadline(data.deadline);
+    const brDay = new Date(dateTime.toLocaleString("en-US", { timeZone: "America/Sao_Paulo" })).getDay();
+    const defaultMax = brDay === 0 ? 5 : 4;
+    const resolvedMaxServers = Number(data.maxServers) > 0 ? Number(data.maxServers) : defaultMax;
 
     return await prisma.mass.create({
         data: {
             date: dateTime,
-            maxServers: Number(data.maxServers),
+            maxServers: resolvedMaxServers,
             name: data.name || null,
             local: data.local || null,
             deadline,

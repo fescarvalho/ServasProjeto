@@ -44,7 +44,7 @@ import { useSignup } from "../hooks/useSignup";
 import { getRoleWeight, setGlobalShortNames, formatServoName, registerUsersFromMasses } from "../utils/format.utils";
 import { getMassPoints } from "../utils/ranking.utils";
 import { toLocalDate, toLocalDateTime } from "../utils/date.utils";
-import { APP_CONFIG } from "../constants/config";
+import { APP_CONFIG, getDefaultMaxServersForDate } from "../constants/config";
 import { getUsersList, getNotices } from "../services/api/notice.service";
 import {
   createMass,
@@ -164,7 +164,19 @@ function MassForm({
       </div>
       <div className="form-group">
         <label>Data *</label>
-        <input className="form-input" type="date" value={newDate} onChange={(e) => setNewDate(e.target.value)} required />
+        <input
+          className="form-input"
+          type="date"
+          value={newDate}
+          onChange={(e) => {
+            const val = e.target.value;
+            setNewDate(val);
+            if (!isInline && val) {
+              setNewMax(getDefaultMaxServersForDate(val));
+            }
+          }}
+          required
+        />
       </div>
       <div className="form-group">
         <label>Hora *</label>
@@ -1129,7 +1141,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
           time: m.time,
           name: m.name,
           local: m.local,
-          maxServers: 4
+          maxServers: getDefaultMaxServersForDate(m.date)
         });
       }
       setShowAiPreview(false);
