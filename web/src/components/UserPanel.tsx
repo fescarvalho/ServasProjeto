@@ -863,24 +863,77 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
   }, [filteredMasses]);
 
   const dayCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const hasAutoSelectedMonthRef = useRef(false);
+  const lastScrolledContextRef = useRef("");
 
-  // --- AUTO-SCROLL PARA A PRIMEIRA DATA DISPONÍVEL ---
+  // Se o mês atual já não tiver mais nenhuma missa futura (ex: fim do mês), avança automaticamente na abertura para o mês da próxima missa
   useEffect(() => {
-    if (activeTab === "inscricoes" && groupedMassesByDay.length > 0) {
-      const now = new Date();
-      now.setHours(0, 0, 0, 0);
+    if (hasAutoSelectedMonthRef.current || masses.length === 0) return;
+    hasAutoSelectedMonthRef.current = true;
 
-      const firstUpcoming = groupedMassesByDay.find((g) => g.dateObj >= now);
-      if (firstUpcoming) {
-        setTimeout(() => {
-          const el = dayCardRefs.current[firstUpcoming.dateKey];
-          if (el) {
-            el.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-          }
-        }, 300);
+    const cutoffMs = Date.now() - 60 * 60 * 1000;
+    const validMasses = masses
+      .filter((m) => !m.name?.includes("Ajuste de Pontos"))
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+    const hasUpcomingInCurrentSelectedMonth = validMasses.some((m) => {
+      const mTime = new Date(m.date).getTime();
+      if (mTime < cutoffMs) return false;
+      const brDate = new Date(new Date(m.date).toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
+      return (
+        brDate.getMonth() === selectedDate.getMonth() &&
+        brDate.getFullYear() === selectedDate.getFullYear()
+      );
+    });
+
+    if (!hasUpcomingInCurrentSelectedMonth) {
+      const nextUpcomingMass = validMasses.find((m) => new Date(m.date).getTime() >= cutoffMs);
+      if (nextUpcomingMass) {
+        const nextBr = new Date(
+          new Date(nextUpcomingMass.date).toLocaleString("en-US", { timeZone: "America/Sao_Paulo" })
+        );
+        setSelectedDate(new Date(nextBr.getFullYear(), nextBr.getMonth(), 1));
       }
     }
-  }, [selectedDate, activeTab, groupedMassesByDay]);
+  }, [masses, selectedDate]);
+
+  // --- AUTO-SCROLL PRECISO PARA O DIA MAIS PRÓXIMO DA ESCALA ---
+  useEffect(() => {
+    if (activeTab !== "inscricoes" || groupedMassesByDay.length === 0) return;
+
+    const contextKey = `${selectedDate.getFullYear()}-${selectedDate.getMonth()}-${activeTab}-${onlyMyMasses}-${isMobile}`;
+    if (lastScrolledContextRef.current === contextKey) return;
+
+    const cutoffMs = Date.now() - 60 * 60 * 1000;
+    const todayKey = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+
+    const firstUpcoming =
+      groupedMassesByDay.find((g) =>
+        g.masses.some((m) => new Date(m.date).getTime() >= cutoffMs)
+      ) || groupedMassesByDay.find((g) => g.dateKey >= todayKey);
+
+    if (!firstUpcoming) return;
+
+    const timer = setTimeout(() => {
+      const el = dayCardRefs.current[firstUpcoming.dateKey];
+      if (!el) return;
+
+      lastScrolledContextRef.current = contextKey;
+
+      if (isMobile && parentRef.current) {
+        const container = parentRef.current;
+        const targetLeft = el.offsetLeft - (container.clientWidth - el.clientWidth) / 2;
+        container.scrollTo({
+          left: Math.max(0, targetLeft),
+          behavior: "smooth",
+        });
+      } else {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }, 220);
+
+    return () => clearTimeout(timer);
+  }, [selectedDate, activeTab, onlyMyMasses, isMobile, groupedMassesByDay]);
 
   // Função robusta para checar se expirou
   const checkStatus = (massDate: string, deadline?: string) => {
@@ -2038,6 +2091,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                         display: "flex",
                         flexDirection: "row",
                         alignItems: "flex-start",
+                        position: "relative",
                         gap: "12px",
                         overflowX: "auto",
                         overflowY: "hidden",
@@ -2092,6 +2146,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                           width: isMobile ? "calc(100vw - 36px)" : "100%",
                           scrollSnapAlign: isMobile ? "center" : undefined,
                           scrollSnapStop: isMobile ? "always" : undefined,
+                          scrollMarginTop: "24px",
                           background: "#FFFFFF",
                           borderRadius: "18px",
                           border: hasSolemnity
