@@ -1,8 +1,23 @@
 import { useState, useEffect, Fragment } from "react";
-import { PlusCircle, Trash2, ChevronDown, ChevronUp, BookOpen, Clock, Loader2, Save, X, Plus, Copy, Edit, ArrowUp, ArrowDown, Lock } from "lucide-react";
+import { PlusCircle, Trash2, ChevronDown, ChevronUp, BookOpen, Clock, CalendarClock, Trophy, Loader2, Save, X, Plus, Copy, Edit, ArrowUp, ArrowDown, Lock } from "lucide-react";
 import { Quiz, QuizQuestion, QuizResult } from "../types/types";
 import { adminQuizService } from "../services/adminQuizService";
 import { theme } from "../theme/theme";
+
+function toLocalDateTimeInput(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function formatDeadlineBr(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
 
 export function AdminQuizManager() {
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
@@ -20,6 +35,8 @@ export function AdminQuizManager() {
     title: "",
     description: "",
     timeLimitMinutes: 10,
+    pointsValue: 1,
+    availableUntil: "",
     status: "RASCUNHO" as "RASCUNHO" | "PUBLICADO" | "INATIVO",
     questions: [] as QuizQuestion[]
   });
@@ -46,6 +63,8 @@ export function AdminQuizManager() {
       title: "",
       description: "",
       timeLimitMinutes: 10,
+      pointsValue: 1,
+      availableUntil: "",
       status: "RASCUNHO",
       questions: []
     });
@@ -59,6 +78,8 @@ export function AdminQuizManager() {
       title: quiz.title,
       description: quiz.description,
       timeLimitMinutes: quiz.timeLimitMinutes,
+      pointsValue: quiz.pointsValue ?? 0,
+      availableUntil: toLocalDateTimeInput(quiz.availableUntil),
       status: quiz.status || "RASCUNHO",
       questions: JSON.parse(JSON.stringify(quiz.questions)) // Deep copy
     });
@@ -220,10 +241,15 @@ export function AdminQuizManager() {
 
     try {
       setSaving(true);
+      const payload: Partial<Quiz> = {
+        ...formData,
+        pointsValue: Math.max(0, Math.floor(Number(formData.pointsValue) || 0)),
+        availableUntil: formData.availableUntil ? new Date(formData.availableUntil).toISOString() : null,
+      };
       if (editingQuizId) {
-        await adminQuizService.updateQuiz(editingQuizId, formData);
+        await adminQuizService.updateQuiz(editingQuizId, payload);
       } else {
-        await adminQuizService.createQuiz(formData);
+        await adminQuizService.createQuiz(payload);
       }
       resetForm();
       loadQuizzes();
@@ -307,8 +333,23 @@ export function AdminQuizManager() {
               <label style={{ display: "block", marginBottom: "5px", fontWeight: "bold", color: theme.colors.textSecondary }}>Tempo Limite (minutos)</label>
               <input required type="number" min="1" value={formData.timeLimitMinutes} onChange={e => setFormData({ ...formData, timeLimitMinutes: Number(e.target.value) })} style={{ width: "100%", padding: "10px", borderRadius: "8px", border: "1px solid #ccc", boxSizing: "border-box" }} />
             </div>
-            
+
             <div>
+              <label style={{ display: "block", marginBottom: "5px", fontWeight: "bold", color: theme.colors.textSecondary }}>Pontos no Ranking (ao acertar)</label>
+              <input
+                type="number"
+                min="0"
+                max="50"
+                value={formData.pointsValue}
+                onChange={e => setFormData({ ...formData, pointsValue: Math.max(0, Number(e.target.value) || 0) })}
+                style={{ width: "100%", padding: "10px", borderRadius: "8px", border: "1px solid #ccc", boxSizing: "border-box" }}
+              />
+              <small style={{ display: "block", marginTop: "3px", color: "#6B5A4C", fontSize: "0.75rem" }}>
+                0 = não soma no ranking. Acima de 0 = soma no ranking mensal de quem acertar o quiz.
+              </small>
+            </div>
+            
+            <div style={{ gridColumn: "1 / -1" }}>
               <label style={{ display: "block", marginBottom: "5px", fontWeight: "bold", color: theme.colors.textSecondary }}>Status</label>
               <select 
                 value={formData.status} 
@@ -319,6 +360,65 @@ export function AdminQuizManager() {
                 <option value="PUBLICADO">Publicado</option>
                 <option value="INATIVO">Inativo</option>
               </select>
+            </div>
+
+            <div style={{ gridColumn: "1 / -1" }}>
+              <label style={{ display: "block", marginBottom: "5px", fontWeight: "bold", color: theme.colors.textSecondary }}>
+                Disponível até (Prazo limite — Opcional)
+              </label>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", alignItems: "center" }}>
+                <input
+                  type="datetime-local"
+                  value={formData.availableUntil}
+                  onChange={e => setFormData({ ...formData, availableUntil: e.target.value })}
+                  style={{ flex: "1 1 210px", padding: "10px", borderRadius: "8px", border: "1px solid #ccc", boxSizing: "border-box" }}
+                />
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                  {[
+                    {
+                      label: "Hoje 23:59",
+                      getValue: () => {
+                        const d = new Date();
+                        d.setHours(23, 59, 0, 0);
+                        return toLocalDateTimeInput(d.toISOString());
+                      },
+                    },
+                    {
+                      label: "+24h",
+                      getValue: () => toLocalDateTimeInput(new Date(Date.now() + 24 * 3600 * 1000).toISOString()),
+                    },
+                    {
+                      label: "+48h",
+                      getValue: () => toLocalDateTimeInput(new Date(Date.now() + 48 * 3600 * 1000).toISOString()),
+                    },
+                    {
+                      label: "Sem prazo",
+                      getValue: () => "",
+                    },
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setFormData({ ...formData, availableUntil: preset.getValue() })}
+                      style={{
+                        padding: "7px 10px",
+                        borderRadius: "8px",
+                        border: `1px solid ${theme.colors.border}`,
+                        background: "#FAF8F5",
+                        color: theme.colors.primary,
+                        fontSize: "0.78rem",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <small style={{ display: "block", marginTop: "4px", color: "#6B5A4C", fontSize: "0.78rem" }}>
+                Após essa data e horário, nenhum servo poderá iniciar o quiz (quem já respondeu continua vendo o próprio gabarito). Deixe em branco para ficar disponível sem prazo.
+              </small>
             </div>
           </div>
 
@@ -470,6 +570,46 @@ export function AdminQuizManager() {
                       <span style={{ display: "flex", alignItems: "center", gap: "4px" }}><BookOpen size={14} /> {quiz.questions.length} perguntas</span>
                       <span style={{ display: "flex", alignItems: "center", gap: "4px" }}><Clock size={14} /> {quiz.timeLimitMinutes} min</span>
                       <span>{results.length} resposta(s)</span>
+                      {Boolean(quiz.pointsValue && quiz.pointsValue > 0) && (
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "4px",
+                            padding: "2px 8px",
+                            borderRadius: "999px",
+                            fontSize: "0.76rem",
+                            fontWeight: 800,
+                            background: "#F3E8FF",
+                            color: "#6B21A8",
+                            border: "1px solid #D8B4FE",
+                          }}
+                        >
+                          <Trophy size={13} />
+                          Vale {quiz.pointsValue} {quiz.pointsValue === 1 ? "ponto" : "pontos"}
+                        </span>
+                      )}
+                      {quiz.availableUntil && (
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "4px",
+                            padding: "2px 8px",
+                            borderRadius: "999px",
+                            fontSize: "0.76rem",
+                            fontWeight: 800,
+                            background: quiz.isExpired ? "#FEE2E2" : "#FEF3C7",
+                            color: quiz.isExpired ? "#991B1B" : "#92400E",
+                            border: `1px solid ${quiz.isExpired ? "#FCA5A5" : "#FCD34D"}`,
+                          }}
+                        >
+                          <CalendarClock size={13} />
+                          {quiz.isExpired
+                            ? `Prazo encerrado (${formatDeadlineBr(quiz.availableUntil)})`
+                            : `Disponível até ${formatDeadlineBr(quiz.availableUntil)}`}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "center", justifyContent: "flex-start" }}>
@@ -523,16 +663,105 @@ export function AdminQuizManager() {
                               const colorClass = percentage >= 70 ? theme.colors.success : (percentage >= 50 ? theme.colors.warning : theme.colors.danger);
                               
                               const isResultExpanded = expandedResultId === r.id;
+                              const meta = (r.answers as any)?.__meta;
+                              const leftScreenFlag = Boolean(meta?.autoClosedOnLeave);
+                              const multiDeviceFlag = Boolean(meta?.multiDeviceBlocked);
+                              const inProgressFlag = Boolean(meta?.inProgress);
                               
                               return (
                                 <Fragment key={r.id}>
                                   <tr 
-                                    style={{ borderBottom: "1px solid #eee", cursor: "pointer", background: isResultExpanded ? "#f0f7ff" : "white" }}
+                                    style={{
+                                      borderBottom: "1px solid #eee",
+                                      cursor: "pointer",
+                                      background: isResultExpanded
+                                        ? "#f0f7ff"
+                                        : leftScreenFlag || multiDeviceFlag
+                                        ? "#FEF2F2"
+                                        : inProgressFlag
+                                        ? "#FFFBEB"
+                                        : "white",
+                                    }}
                                     onClick={() => setExpandedResultId(isResultExpanded ? null : r.id)}
                                   >
-                                    <td style={{ padding: "12px", fontWeight: "bold", color: theme.colors.textMain }}>{r.responderName}</td>
-                                    <td style={{ padding: "12px", textAlign: "center", fontWeight: "bold", color: colorClass }}>
-                                      {r.totalScore} / {maxScore} ({(percentage).toFixed(0)}%)
+                                    <td style={{ padding: "12px", fontWeight: "bold", color: theme.colors.textMain }}>
+                                      <div>{r.responderName}</div>
+                                      <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "3px" }}>
+                                        {inProgressFlag && (
+                                          <span
+                                            style={{
+                                              display: "inline-block",
+                                              fontSize: "0.68rem",
+                                              fontWeight: 800,
+                                              background: "#FEF3C7",
+                                              color: "#92400E",
+                                              border: "1px solid #FCD34D",
+                                              padding: "1px 7px",
+                                              borderRadius: "999px",
+                                            }}
+                                          >
+                                            ⏳ Em andamento agora
+                                          </span>
+                                        )}
+                                        {leftScreenFlag && (
+                                          <span
+                                            style={{
+                                              display: "inline-block",
+                                              fontSize: "0.68rem",
+                                              fontWeight: 800,
+                                              background: "#FEE2E2",
+                                              color: "#991B1B",
+                                              border: "1px solid #FCA5A5",
+                                              padding: "1px 7px",
+                                              borderRadius: "999px",
+                                            }}
+                                          >
+                                            ⚠️ Saiu da tela (encerrado auto)
+                                          </span>
+                                        )}
+                                        {multiDeviceFlag && (
+                                          <span
+                                            style={{
+                                              display: "inline-block",
+                                              fontSize: "0.68rem",
+                                              fontWeight: 800,
+                                              background: "#FEE2E2",
+                                              color: "#7F1D1D",
+                                              border: "1px solid #F87171",
+                                              padding: "1px 7px",
+                                              borderRadius: "999px",
+                                            }}
+                                          >
+                                            🔒 2º aparelho bloqueado
+                                          </span>
+                                        )}
+                                      </div>
+                                    </td>
+                                    <td style={{ padding: "12px", textAlign: "center", fontWeight: "bold", color: inProgressFlag ? "#92400E" : colorClass }}>
+                                      {inProgressFlag ? (
+                                        "—"
+                                      ) : (
+                                        <div>
+                                          <div>{r.totalScore} / {maxScore} ({percentage.toFixed(0)}%)</div>
+                                          {Boolean(quiz.pointsValue && quiz.pointsValue > 0 && multipleChoiceQuestions > 0 && r.totalScore >= multipleChoiceQuestions) && (
+                                            <span
+                                              style={{
+                                                display: "inline-block",
+                                                marginTop: "2px",
+                                                fontSize: "0.68rem",
+                                                fontWeight: 800,
+                                                background: "#F3E8FF",
+                                                color: "#6B21A8",
+                                                border: "1px solid #D8B4FE",
+                                                padding: "1px 6px",
+                                                borderRadius: "999px",
+                                              }}
+                                            >
+                                              🏆 +{quiz.pointsValue} {quiz.pointsValue === 1 ? "pt" : "pts"} ranking
+                                            </span>
+                                          )}
+                                        </div>
+                                      )}
                                     </td>
                                     <td style={{ padding: "12px", textAlign: "center", color: theme.colors.textSecondary, fontSize: "0.9rem" }}>
                                       {formatTime(r.timeSpentSeconds)}

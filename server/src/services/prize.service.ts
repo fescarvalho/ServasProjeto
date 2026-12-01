@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { prisma } from "../config/database";
+import { getMonthlyQuizPointsByUser } from "./quizDeadline.service";
 
 const PRIZE_META_PREFIX = "__SYS_PRIZE_STATE__:";
 
@@ -288,12 +289,36 @@ export async function computeRawMonthRanking(
         }
     }
 
+    // Soma os pontos dos quizzes de reciclagem acertados no mês avaliado
+    try {
+        const quizPointsByUser = await getMonthlyQuizPointsByUser(year, monthZeroBased);
+        for (const qEntry of Object.values(quizPointsByUser)) {
+            if (!map[qEntry.userId]) {
+                map[qEntry.userId] = {
+                    userId: qEntry.userId,
+                    name: qEntry.userName,
+                    score: 0,
+                    totalPresences: 0,
+                    substitutions: 0,
+                    specialPresences: 0,
+                    absences: 0,
+                    yearlyPresences: yearlyMap[qEntry.userId] || 0,
+                    lastWonSortKey: lastWonByUser[qEntry.userId] || "",
+                    firstSignupMs: Number.MAX_SAFE_INTEGER,
+                };
+            }
+            map[qEntry.userId].score += qEntry.totalPoints;
+        }
+    } catch (quizErr) {
+        console.error("[PrizeService] Erro ao somar pontos de quizzes no ranking:", quizErr);
+    }
+
     for (const candidate of Object.values(map)) {
         candidate.yearlyPresences = yearlyMap[candidate.userId] || candidate.totalPresences;
     }
 
     return Object.values(map)
-        .filter((c) => c.totalPresences > 0 && c.score > 0)
+        .filter((c) => c.score > 0)
         .sort((a, b) => {
             if (b.score !== a.score) return b.score - a.score;
             if (b.totalPresences !== a.totalPresences) return b.totalPresences - a.totalPresences;

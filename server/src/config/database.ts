@@ -1,22 +1,24 @@
 import { PrismaClient } from "@prisma/client";
 
+const globalForPrisma = globalThis as unknown as {
+    __servasPrisma?: PrismaClient;
+};
+
 /**
- * Singleton instance of Prisma Client
- * Prevents multiple instances in development with hot reload
+ * Singleton instance of Prisma Client stored on globalThis
+ * Prevents connection pool exhaustion during hot reload in development
  */
 class Database {
-    private static instance: PrismaClient;
-
     static getInstance(): PrismaClient {
-        if (!Database.instance) {
-            Database.instance = new PrismaClient();
+        if (!globalForPrisma.__servasPrisma) {
+            globalForPrisma.__servasPrisma = new PrismaClient();
         }
-        return Database.instance;
+        return globalForPrisma.__servasPrisma;
     }
 
     static async disconnect(): Promise<void> {
-        if (Database.instance) {
-            await Database.instance.$disconnect();
+        if (globalForPrisma.__servasPrisma) {
+            await globalForPrisma.__servasPrisma.$disconnect();
         }
     }
 }

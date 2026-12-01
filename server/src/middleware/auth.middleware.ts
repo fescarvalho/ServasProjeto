@@ -51,6 +51,12 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
             return unauthorized(res, "Acesso bloqueado automaticamente por ficar mais de 1 mês sem escalas.");
         }
         req.userId = decoded.id;
+        (req as any).currentUser = {
+            id: decoded.id,
+            role: user.role,
+            email: user.email,
+            name: user.name,
+        };
         return next();
     } catch (dbErr) {
         // Em caso de oscilação momentânea do pool de conexão serverless, tenta validar mais 1 vez
@@ -67,6 +73,12 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
                 return unauthorized(res, "Acesso bloqueado automaticamente por ficar mais de 1 mês sem escalas.");
             }
             req.userId = decoded.id;
+            (req as any).currentUser = {
+                id: decoded.id,
+                role: userRetry.role,
+                email: userRetry.email,
+                name: userRetry.name,
+            };
             return next();
         } catch {
             // Não invalida a sessão caso seja apenas uma falha momentânea de conexão com o banco

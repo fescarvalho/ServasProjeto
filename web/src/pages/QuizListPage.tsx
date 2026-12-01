@@ -1,11 +1,18 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, Clock, GraduationCap, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, Clock, GraduationCap, CheckCircle2, CalendarClock, Trophy } from "lucide-react";
 import { quizService } from "../services/quizService";
 import { getStoredUser } from "../services/storage/localStorage.service";
 import { Quiz } from "../types/types";
 import { theme } from "../theme/theme";
 import "./FormacaoPage.css";
+
+function formatDeadlineShort(iso?: string | null): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
 
 export function QuizListPage() {
   const navigate = useNavigate();
@@ -169,13 +176,20 @@ export function QuizListPage() {
               const totalMC = Array.isArray(quiz.questions)
                 ? quiz.questions.filter((q) => q.type !== "OPEN_ENDED").length
                 : 0;
+              const isExpiredUnanswered = Boolean(quiz.isExpired && !quiz.isAnswered);
 
               return (
                 <div
                   key={quiz.id}
                   className="module-card accessible"
                   style={{
-                    borderTop: `4px solid ${quiz.isAnswered ? "#166534" : theme.colors.primary}`,
+                    borderTop: `4px solid ${quiz.isAnswered
+                      ? "#166534"
+                      : isExpiredUnanswered
+                        ? "#9CA3AF"
+                        : theme.colors.primary
+                      }`,
+                    opacity: isExpiredUnanswered ? 0.78 : 1,
                     boxSizing: "border-box",
                   }}
                   onClick={() => navigate(`/formacao/quizzes/${quiz.id}`)}
@@ -184,7 +198,10 @@ export function QuizListPage() {
                     {quiz.isAnswered ? (
                       <CheckCircle2 size={28} style={{ color: "#166534" }} />
                     ) : (
-                      <GraduationCap size={28} style={{ color: theme.colors.primary }} />
+                      <GraduationCap
+                        size={28}
+                        style={{ color: isExpiredUnanswered ? "#6B7280" : theme.colors.primary }}
+                      />
                     )}
                   </div>
 
@@ -217,13 +234,44 @@ export function QuizListPage() {
                             : ""}
                         </span>
                       )}
+                      {isExpiredUnanswered && (
+                        <span
+                          style={{
+                            background: "#F3F4F6",
+                            color: "#4B5563",
+                            border: "1px solid #D1D5DB",
+                            borderRadius: "999px",
+                            padding: "2px 9px",
+                            fontSize: "0.72rem",
+                            fontWeight: 800,
+                          }}
+                        >
+                          ⌛ Prazo encerrado
+                        </span>
+                      )}
+                      {!quiz.isAnswered && !isExpiredUnanswered && quiz.inProgressOnServer && (
+                        <span
+                          style={{
+                            background: "#FEF2F2",
+                            color: "#B91C1C",
+                            border: "1px solid #FCA5A5",
+                            borderRadius: "999px",
+                            padding: "2px 9px",
+                            fontSize: "0.72rem",
+                            fontWeight: 800,
+                          }}
+                        >
+                          🔒 Em andamento em outro aparelho
+                        </span>
+                      )}
                     </div>
                     <p style={{ marginTop: "6px" }}>{quiz.description}</p>
                     <div
                       style={{
                         display: "flex",
                         alignItems: "center",
-                        gap: "12px",
+                        flexWrap: "wrap",
+                        gap: "10px",
                         marginTop: "10px",
                         fontSize: "0.82rem",
                         color: theme.colors.textSecondary,
@@ -233,19 +281,71 @@ export function QuizListPage() {
                       <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
                         <Clock size={14} /> {quiz.timeLimitMinutes} min
                       </span>
-                      {Array.isArray(quiz.questions) && (
-                        <span>
-                          • {quiz.questions.length}{" "}
-                          {quiz.questions.length === 1 ? "questão" : "questões"}
+                      {(() => {
+                        const qCount = quiz.questionCount ?? (Array.isArray(quiz.questions) ? quiz.questions.length : 0);
+                        return qCount > 0 ? (
+                          <span>
+                            • {qCount} {qCount === 1 ? "questão" : "questões"}
+                          </span>
+                        ) : null;
+                      })()}
+                      {Boolean(quiz.pointsValue && quiz.pointsValue > 0) && (
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "4px",
+                            background: "#F3E8FF",
+                            color: "#6B21A8",
+                            border: "1px solid #D8B4FE",
+                            padding: "1px 8px",
+                            borderRadius: "999px",
+                            fontSize: "0.75rem",
+                            fontWeight: 800,
+                          }}
+                        >
+                          <Trophy size={12} />
+                          {quiz.isAnswered
+                            ? quiz.pointsEarned && quiz.pointsEarned > 0
+                              ? `+${quiz.pointsEarned} ${quiz.pointsEarned === 1 ? "pt ganho" : "pts ganhos"}`
+                              : `Valia ${quiz.pointsValue} ${quiz.pointsValue === 1 ? "pt" : "pts"}`
+                            : `Vale ${quiz.pointsValue} ${quiz.pointsValue === 1 ? "pt" : "pts"} no ranking`}
+                        </span>
+                      )}
+                      {quiz.availableUntil && !quiz.isAnswered && (
+                        <span
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "4px",
+                            color: isExpiredUnanswered ? "#991B1B" : "#92400E",
+                            fontWeight: 700,
+                          }}
+                        >
+                          <CalendarClock size={14} />
+                          {isExpiredUnanswered
+                            ? `Encerrou ${formatDeadlineShort(quiz.availableUntil)}`
+                            : `Até ${formatDeadlineShort(quiz.availableUntil)}`}
                         </span>
                       )}
                     </div>
 
                     <div
                       className="module-open-hint"
-                      style={{ color: quiz.isAnswered ? "#166534" : theme.colors.primary, marginTop: "14px" }}
+                      style={{
+                        color: quiz.isAnswered
+                          ? "#166534"
+                          : isExpiredUnanswered
+                            ? "#6B7280"
+                            : theme.colors.primary,
+                        marginTop: "14px",
+                      }}
                     >
-                      {quiz.isAnswered ? "Ver Resultado & Gabarito →" : "Responder Quiz →"}
+                      {quiz.isAnswered
+                        ? "Ver Resultado & Gabarito →"
+                        : isExpiredUnanswered
+                          ? "Prazo encerrado"
+                          : "Responder Quiz →"}
                     </div>
                   </div>
                 </div>

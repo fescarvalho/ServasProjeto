@@ -1,6 +1,8 @@
 import { Request, Response } from "express";
 import { prisma } from "../config/database";
 import { success, error, badRequest, unauthorized } from "../utils/response.utils";
+import { finalizeIfExpiredInProgress } from "./quiz.controller";
+import { getQuizConfigsMap, setQuizConfig, removeQuizConfig, isQuizExpired } from "../services/quizDeadline.service";
 
 export async function getAllQuizzesAdmin(req: Request, res: Response) {
   try {
@@ -12,8 +14,26 @@ export async function getAllQuizzesAdmin(req: Request, res: Response) {
       },
       orderBy: { createdAt: "desc" }
     });
+    const configs = await getQuizConfigsMap();
 
-    return success(res, quizzes);
+    // Finaliza automaticamente tentativas abandonadas cujo tempo limite já expirou (sequencial para preservar o pool)
+    const normalizedQuizzes = [];
+    for (const quiz of quizzes) {
+      const cfg = configs[quiz.id] || { availableUntil: null, pointsValue: 0 };
+      const normalizedResults = [];
+      for (const r of quiz.results) {
+        normalizedResults.push(await finalizeIfExpiredInProgress(r, quiz.timeLimitMinutes));
+      }
+      normalizedQuizzes.push({
+        ...quiz,
+        availableUntil: cfg.availableUntil,
+        pointsValue: cfg.pointsValue,
+        isExpired: isQuizExpired(cfg.availableUntil),
+        results: normalizedResults,
+      });
+    }
+
+    return success(res, normalizedQuizzes);
   } catch (err) {
     console.error("Error fetching quizzes for admin:", err);
     return error(res, "Erro ao buscar quizzes.");
@@ -22,7 +42,7 @@ export async function getAllQuizzesAdmin(req: Request, res: Response) {
 
 export async function createQuizAdmin(req: Request, res: Response) {
   try {
-    const { title, description, timeLimitMinutes, status, questions } = req.body;
+    const { title, description, timeLimitMinutes, status, questions, availableUntil, pointsValue } = req.body;
 
     if (!title || !questions || !Array.isArray(questions) || questions.length === 0) {
       return badRequest(res, "Título e perguntas são obrigatórios.");
@@ -38,7 +58,18 @@ export async function createQuizAdmin(req: Request, res: Response) {
       }
     });
 
-    return success(res, quiz, 201);
+    const savedCfg = await setQuizConfig(quiz.id, { availableUntil, pointsValue });
+
+    return success(
+      res,
+      {
+        ...quiz,
+        availableUntil: savedCfg.availableUntil,
+        pointsValue: savedCfg.pointsValue,
+        isExpired: isQuizExpired(savedCfg.availableUntil),
+      },
+      201
+    );
   } catch (err) {
     console.error("Error creating quiz:", err);
     return error(res, "Erro ao criar quiz.");
@@ -52,6 +83,7 @@ export async function deleteQuizAdmin(req: Request, res: Response) {
     await prisma.quiz.delete({
       where: { id }
     });
+    await removeQuizConfig(id);
 
     return success(res, { message: "Quiz removido com sucesso." });
   } catch (err) {
@@ -78,7 +110,7 @@ export async function deleteQuizResultAdmin(req: Request, res: Response) {
 export async function updateQuizAdmin(req: Request, res: Response) {
   try {
     const id = req.params.id as string;
-    const { title, description, timeLimitMinutes, status, questions } = req.body;
+    const { title, description, timeLimitMinutes, status, questions, availableUntil, pointsValue } = req.body;
 
     // Check if there are any results for this quiz
     const resultsCount = await prisma.quizResult.count({
@@ -95,11 +127,6 @@ export async function updateQuizAdmin(req: Request, res: Response) {
     // If there are no results, we can update questions
     if (resultsCount === 0 && questions) {
       dataToUpdate.questions = questions;
-    } else if (resultsCount > 0 && status !== "INATIVO") {
-        // We only allow "INATIVO" if there are responses (and title/description). 
-        // We do not allow modifying questions or setting it back to RASCUNHO if there are responses.
-        // Wait, the rule is: O coordenador só poderá editar o "Título", "Descrição" ou mudar o status para "Inativo".
-        // Let's just ensure questions are not updated.
     }
 
     const quiz = await prisma.quiz.update({
@@ -107,7 +134,17 @@ export async function updateQuizAdmin(req: Request, res: Response) {
       data: dataToUpdate
     });
 
-    return success(res, quiz);
+    const savedCfg =
+      availableUntil !== undefined || pointsValue !== undefined
+        ? await setQuizConfig(id, { availableUntil, pointsValue })
+        : (await getQuizConfigsMap())[id] || { availableUntil: null, pointsValue: 0 };
+
+    return success(res, {
+      ...quiz,
+      availableUntil: savedCfg.availableUntil,
+      pointsValue: savedCfg.pointsValue,
+      isExpired: isQuizExpired(savedCfg.availableUntil),
+    });
   } catch (err) {
     console.error("Error updating quiz:", err);
     return error(res, "Erro ao atualizar quiz.");
@@ -136,7 +173,21 @@ export async function duplicateQuizAdmin(req: Request, res: Response) {
       }
     });
 
-    return success(res, duplicatedQuiz, 201);
+    const origCfg = (await getQuizConfigsMap())[id];
+    const savedCfg = origCfg?.pointsValue
+      ? await setQuizConfig(duplicatedQuiz.id, { pointsValue: origCfg.pointsValue, availableUntil: null })
+      : { availableUntil: null, pointsValue: 0 };
+
+    return success(
+      res,
+      {
+        ...duplicatedQuiz,
+        availableUntil: savedCfg.availableUntil,
+        pointsValue: savedCfg.pointsValue,
+        isExpired: false,
+      },
+      201
+    );
   } catch (err) {
     console.error("Error duplicating quiz:", err);
     return error(res, "Erro ao duplicar quiz.");

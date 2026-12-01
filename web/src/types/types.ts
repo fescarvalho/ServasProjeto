@@ -114,10 +114,16 @@ export interface Quiz {
   description: string;
   timeLimitMinutes: number;
   status?: "RASCUNHO" | "PUBLICADO" | "INATIVO";
+  availableUntil?: string | null;
+  pointsValue?: number;
+  pointsEarned?: number;
+  isExpired?: boolean;
+  questionCount?: number;
   questions: QuizQuestion[];
   isAnswered?: boolean;
+  inProgressOnServer?: boolean;
   score?: number;
-  answers?: Record<string, number>;
+  answers?: Record<string, any>;
   timeSpentSeconds?: number;
   results?: QuizResult[];
 }
@@ -129,6 +135,6 @@ export interface QuizResult {
   responderName: string;
   totalScore: number;
   timeSpentSeconds: number;
-  answers?: Record<string, number>;
+  answers?: Record<string, any>;
   createdAt?: string;
 }

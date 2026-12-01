@@ -1,5 +1,29 @@
 import api from "./api";
-import { Quiz, QuizResult } from "../types/types";
+import { Quiz, QuizQuestion, QuizResult } from "../types/types";
+
+export interface StartQuizResponse {
+  alreadyCompleted?: boolean;
+  sessionToken?: string;
+  startedAt?: string;
+  timeLimitMinutes?: number;
+  questions?: QuizQuestion[];
+  score?: number;
+  answers?: Record<string, any>;
+}
+
+export interface MonthlyQuizBonusItem {
+  quizId: string;
+  title: string;
+  points: number;
+  completedAt: string;
+}
+
+export interface MonthlyQuizPointsEntry {
+  userId: string;
+  userName: string;
+  totalPoints: number;
+  items: MonthlyQuizBonusItem[];
+}
 
 export const quizService = {
   getAvailableQuizzes: async (): Promise<Quiz[]> => {
@@ -7,18 +31,48 @@ export const quizService = {
     return response.data;
   },
 
-  checkResult: async (id: string, responderName: string): Promise<{ isAnswered: boolean; score?: number; answers?: Record<string, number> }> => {
+  getMonthlyQuizPoints: async (month: number, year: number): Promise<MonthlyQuizPointsEntry[]> => {
+    const response = await api.get("/quizzes/ranking-points", {
+      params: { month, year },
+    });
+    return response.data;
+  },
+
+  startQuiz: async (id: string, responderName?: string): Promise<StartQuizResponse> => {
+    const response = await api.post(`/quizzes/${id}/start`, { responderName });
+    return response.data;
+  },
+
+  checkResult: async (
+    id: string,
+    responderName: string
+  ): Promise<{
+    isAnswered: boolean;
+    inProgressOnServer?: boolean;
+    score?: number;
+    answers?: Record<string, any>;
+    questions?: QuizQuestion[];
+  }> => {
     const response = await api.get(`/quizzes/${id}/result`, {
       params: { responderName },
     });
     return response.data;
   },
 
-  submitQuiz: async (id: string, timeSpentSeconds: number, answers: Record<string, number>, responderName: string): Promise<QuizResult> => {
+  submitQuiz: async (
+    id: string,
+    timeSpentSeconds: number,
+    answers: Record<string, any>,
+    responderName: string,
+    autoClosedOnLeave = false,
+    sessionToken?: string
+  ): Promise<QuizResult & { questions?: QuizQuestion[]; pointsValue?: number; pointsEarned?: number }> => {
     const response = await api.post(`/quizzes/${id}/submit`, {
       timeSpentSeconds,
       answers,
       responderName,
+      autoClosedOnLeave,
+      sessionToken,
     });
     return response.data;
   },

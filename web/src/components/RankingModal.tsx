@@ -1,10 +1,11 @@
-import { useState, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Mass } from "../types/types";
-import { X, Trophy, Medal, Calendar, Crown, Share2, CheckCircle2, MapPin, ReceiptText } from "lucide-react";
+import { X, Trophy, Medal, Calendar, Crown, Share2, CheckCircle2, MapPin, ReceiptText, GraduationCap } from "lucide-react";
 import { theme } from "../theme/theme";
 import { calculateRanking, getMassPoints, ServaRanking } from "../utils/ranking.utils";
 import { formatRole } from "../constants/roles";
 import { formatServoName, registerUsersFromMasses } from "../utils/format.utils";
+import { quizService, MonthlyQuizPointsEntry } from "../services/quizService";
 
 interface RankingModalProps {
   masses: Mass[];
@@ -21,6 +22,22 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth());
   const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
   const [selectedServa, setSelectedServa] = useState<ServaRanking | null>(null);
+  const [quizPointsList, setQuizPointsList] = useState<MonthlyQuizPointsEntry[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    quizService
+      .getMonthlyQuizPoints(selectedMonth, selectedYear)
+      .then((data) => {
+        if (active && Array.isArray(data)) setQuizPointsList(data);
+      })
+      .catch(() => {
+        if (active) setQuizPointsList([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedMonth, selectedYear]);
 
   const months = [
     "Janeiro",
@@ -38,8 +55,8 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
   ];
 
   const ranking = useMemo(() => {
-    return calculateRanking(masses, selectedMonth, selectedYear);
-  }, [masses, selectedMonth, selectedYear]);
+    return calculateRanking(masses, selectedMonth, selectedYear, quizPointsList);
+  }, [masses, selectedMonth, selectedYear, quizPointsList]);
 
   const selectedServaScales = useMemo(() => {
     if (!selectedServa) return [];
@@ -423,6 +440,23 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                             Você
                           </span>
                         )}
+                        {Boolean(serva.quizPoints && serva.quizPoints > 0) && (
+                          <span
+                            title="Pontos ganhos em quizzes de reciclagem"
+                            style={{
+                              background: "#F3E8FF",
+                              color: "#6B21A8",
+                              border: "1px solid #D8B4FE",
+                              padding: "1px 6px",
+                              borderRadius: "6px",
+                              fontSize: "0.63rem",
+                              fontWeight: 800,
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            🎓 +{serva.quizPoints} quiz
+                          </span>
+                        )}
                       </div>
                       <div style={{ background: scoreColor + "15", color: scoreColor, padding: "3px 10px", borderRadius: "12px", fontWeight: "800", fontSize: "0.9rem" }}>
                         {serva.score} <span style={{ fontSize: "0.6rem" }}>PTS</span>
@@ -492,7 +526,12 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                   {formatServoName(selectedServa.name, selectedServa.id)}
                 </div>
                 <div style={{ fontSize: "0.75rem", opacity: 0.9 }}>
-                  {months[selectedMonth]} {selectedYear} • {selectedServaScales.length} {selectedServaScales.length === 1 ? "escala confirmada" : "escalas confirmadas"} • <strong>{selectedServa.score} pts</strong>
+                  {months[selectedMonth]} {selectedYear} • {selectedServaScales.length}{" "}
+                  {selectedServaScales.length === 1 ? "escala" : "escalas"}
+                  {selectedServa.quizBonuses && selectedServa.quizBonuses.length > 0
+                    ? ` • ${selectedServa.quizBonuses.length} ${selectedServa.quizBonuses.length === 1 ? "quiz" : "quizzes"}`
+                    : ""}{" "}
+                  • <strong>{selectedServa.score} pts</strong>
                 </div>
               </div>
               <button
@@ -517,77 +556,128 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
             </div>
 
             <div style={{ padding: "14px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "8px", background: "#FAF8F5" }}>
-              {selectedServaScales.length === 0 ? (
+              {selectedServaScales.length === 0 && (!selectedServa.quizBonuses || selectedServa.quizBonuses.length === 0) ? (
                 <div style={{ textAlign: "center", padding: "24px 10px", color: "#888", fontSize: "0.85rem" }}>
-                  Nenhuma escala confirmada encontrada neste mês.
+                  Nenhuma pontuação confirmada encontrada neste mês.
                 </div>
               ) : (
-                selectedServaScales.map(({ mass, signup, points }) => {
-                  const brDate = new Date(mass.date).toLocaleDateString("pt-BR", {
-                    timeZone: "America/Sao_Paulo",
-                    weekday: "short",
-                    day: "2-digit",
-                    month: "2-digit",
-                  });
-                  const brTime =
-                    mass.time ||
-                    new Date(mass.date).toLocaleTimeString("pt-BR", {
+                <>
+                  {selectedServa.quizBonuses &&
+                    selectedServa.quizBonuses.map((qb) => {
+                      const qbDate = new Date(qb.completedAt).toLocaleDateString("pt-BR", {
+                        timeZone: "America/Sao_Paulo",
+                        day: "2-digit",
+                        month: "2-digit",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      });
+                      return (
+                        <div
+                          key={`quiz-${qb.quizId}`}
+                          style={{
+                            background: "#FAF5FF",
+                            border: "1px solid #D8B4FE",
+                            borderRadius: "12px",
+                            padding: "10px 12px",
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            gap: "10px",
+                          }}
+                        >
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 800, fontSize: "0.82rem", color: "#581C87" }}>
+                              <GraduationCap size={14} color="#7E22CE" style={{ flexShrink: 0 }} />
+                              <span>Quiz Acertado</span>
+                              <span style={{ fontWeight: 600, fontSize: "0.74rem", color: "#6B21A8" }}>• {qbDate}</span>
+                            </div>
+                            <div style={{ fontSize: "0.78rem", color: "#4C1D95", fontWeight: 600, marginTop: "2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                              {qb.title}
+                            </div>
+                          </div>
+                          <div
+                            style={{
+                              background: "#F3E8FF",
+                              color: "#6B21A8",
+                              padding: "3px 8px",
+                              borderRadius: "10px",
+                              fontSize: "0.72rem",
+                              fontWeight: 800,
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            +{qb.points} {qb.points === 1 ? "pt" : "pts"}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  {selectedServaScales.map(({ mass, signup, points }) => {
+                    const brDate = new Date(mass.date).toLocaleDateString("pt-BR", {
                       timeZone: "America/Sao_Paulo",
-                      hour: "2-digit",
-                      minute: "2-digit",
+                      weekday: "short",
+                      day: "2-digit",
+                      month: "2-digit",
                     });
-                  const roleLabel = formatRole(signup.role || "Auxiliar", selectedServa.name, selectedServa.id);
+                    const brTime =
+                      mass.time ||
+                      new Date(mass.date).toLocaleTimeString("pt-BR", {
+                        timeZone: "America/Sao_Paulo",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      });
+                    const roleLabel = formatRole(signup.role || "Auxiliar", selectedServa.name, selectedServa.id);
 
-                  return (
-                    <div
-                      key={mass.id}
-                      style={{
-                        background: "#fff",
-                        border: "1px solid #E5DEC9",
-                        borderRadius: "12px",
-                        padding: "10px 12px",
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        gap: "10px",
-                      }}
-                    >
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 800, fontSize: "0.82rem", color: "#23170F" }}>
-                          <CheckCircle2 size={14} color="#16A34A" style={{ flexShrink: 0 }} />
-                          <span style={{ textTransform: "capitalize" }}>{brDate}</span>
-                          <span>• {brTime}</span>
-                        </div>
-                        <div style={{ fontSize: "0.78rem", color: "#5A4332", fontWeight: 600, marginTop: "2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                          {mass.name || "Santa Missa"}
-                        </div>
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center", marginTop: "4px" }}>
-                          <span style={{ background: "#F7F5F0", color: theme.colors.primary, border: `1px solid ${theme.colors.border}`, padding: "1px 6px", borderRadius: "6px", fontSize: "0.68rem", fontWeight: 700 }}>
-                            {roleLabel}
-                          </span>
-                          {mass.local && (
-                            <span style={{ fontSize: "0.68rem", color: "#6B7280", display: "inline-flex", alignItems: "center", gap: "2px" }}>
-                              <MapPin size={10} /> {mass.local}
-                            </span>
-                          )}
-                        </div>
-                      </div>
+                    return (
                       <div
+                        key={mass.id}
                         style={{
-                          background: "#DCFCE7",
-                          color: "#166534",
-                          padding: "3px 8px",
-                          borderRadius: "10px",
-                          fontSize: "0.72rem",
-                          fontWeight: 800,
-                          whiteSpace: "nowrap",
+                          background: "#fff",
+                          border: "1px solid #E5DEC9",
+                          borderRadius: "12px",
+                          padding: "10px 12px",
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: "10px",
                         }}
                       >
-                        +{points} {points === 1 ? "pt" : "pts"}
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 800, fontSize: "0.82rem", color: "#23170F" }}>
+                            <CheckCircle2 size={14} color="#16A34A" style={{ flexShrink: 0 }} />
+                            <span style={{ textTransform: "capitalize" }}>{brDate}</span>
+                            <span>• {brTime}</span>
+                          </div>
+                          <div style={{ fontSize: "0.78rem", color: "#5A4332", fontWeight: 600, marginTop: "2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            {mass.name || "Santa Missa"}
+                          </div>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center", marginTop: "4px" }}>
+                            <span style={{ background: "#F7F5F0", color: theme.colors.primary, border: `1px solid ${theme.colors.border}`, padding: "1px 6px", borderRadius: "6px", fontSize: "0.68rem", fontWeight: 700 }}>
+                              {roleLabel}
+                            </span>
+                            {mass.local && (
+                              <span style={{ fontSize: "0.68rem", color: "#6B7280", display: "inline-flex", alignItems: "center", gap: "2px" }}>
+                                <MapPin size={10} /> {mass.local}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div
+                          style={{
+                            background: "#DCFCE7",
+                            color: "#166534",
+                            padding: "3px 8px",
+                            borderRadius: "10px",
+                            fontSize: "0.72rem",
+                            fontWeight: 800,
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          +{points} {points === 1 ? "pt" : "pts"}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })
+                    );
+                  })}
+                </>
               )}
             </div>
           </div>

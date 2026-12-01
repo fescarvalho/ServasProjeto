@@ -1,4 +1,5 @@
 import { Mass } from "../types/types";
+import { MonthlyQuizBonusItem, MonthlyQuizPointsEntry } from "../services/quizService";
 
 // --- LÓGICA DE PONTUAÇÃO ---
 export function getMassPoints(dateString: string) {
@@ -21,9 +22,16 @@ export interface ServaRanking {
     substitutions?: number;
     yearlyPresences?: number;
     absences?: number;
+    quizPoints?: number;
+    quizBonuses?: MonthlyQuizBonusItem[];
 }
 
-export function calculateRanking(masses: Mass[], month: number, year: number): ServaRanking[] {
+export function calculateRanking(
+    masses: Mass[],
+    month: number,
+    year: number,
+    quizPointsList?: MonthlyQuizPointsEntry[]
+): ServaRanking[] {
     const stats: Record<string, ServaRanking> = {};
     const yearlyMap: Record<string, number> = {};
     const now = new Date();
@@ -94,12 +102,36 @@ export function calculateRanking(masses: Mass[], month: number, year: number): S
         });
     });
 
+    // Soma pontos de quizzes de reciclagem acertados no mês
+    if (Array.isArray(quizPointsList)) {
+        quizPointsList.forEach((entry) => {
+            if (!entry || entry.totalPoints <= 0) return;
+            if (!stats[entry.userId]) {
+                stats[entry.userId] = {
+                    id: entry.userId,
+                    name: entry.userName,
+                    score: 0,
+                    countSpecial: 0,
+                    countNormal: 0,
+                    substitutions: 0,
+                    yearlyPresences: 0,
+                    absences: 0,
+                    quizPoints: 0,
+                    quizBonuses: [],
+                };
+            }
+            stats[entry.userId].score += entry.totalPoints;
+            stats[entry.userId].quizPoints = (stats[entry.userId].quizPoints || 0) + entry.totalPoints;
+            stats[entry.userId].quizBonuses = entry.items || [];
+        });
+    }
+
     Object.values(stats).forEach((s) => {
         s.yearlyPresences = yearlyMap[s.id] || s.countSpecial + s.countNormal;
     });
 
     return Object.values(stats)
-        .filter((s) => s.score > 0 && s.countSpecial + s.countNormal > 0)
+        .filter((s) => s.score > 0)
         .sort((a, b) => {
             // 1º Critério: Pontuação Total no mês
             if (b.score !== a.score) return b.score - a.score;
