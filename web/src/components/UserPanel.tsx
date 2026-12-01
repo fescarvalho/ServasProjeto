@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, lazy, Suspense } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Cross,
   Calendar,
@@ -33,7 +34,8 @@ import {
   Sparkles,
   MessageCircle,
   Download,
-  Gift
+  Gift,
+  GraduationCap
 } from "lucide-react";
 import { Mass, MassPhotoData, UserData, Notice, SwapRequest } from "../types/types";
 import { formatRole, getUserGender, setGlobalUserGenders } from "../constants/roles";
@@ -68,6 +70,7 @@ import {
   PrizeClaimRecord,
 } from "../services/api/prize.service";
 import { api } from "../services/api";
+import { quizService } from "../services/quizService";
 import * as swapRequestService from "../services/api/swap-request.service";
 import { CountdownTimer } from "./CountdownTimer";
 import { ToastContainer, ConfirmModal, useToast } from "./Toast";
@@ -80,6 +83,7 @@ const OfficialDocument = lazy(() => import("./OfficialDocument").then((m) => ({ 
 const RankingModal = lazy(() => import("./RankingModal").then((m) => ({ default: m.RankingModal })));
 const BadgesModal = lazy(() => import("./BadgesModal").then((m) => ({ default: m.BadgesModal })));
 const WinnerModal = lazy(() => import("./WinnerModal").then((m) => ({ default: m.WinnerModal })));
+const TeamPhotosModal = lazy(() => import("./TeamPhotosModal").then((m) => ({ default: m.TeamPhotosModal })));
 const Prayers = lazy(() => import("./Prayers").then((m) => ({ default: m.Prayers })));
 
 interface UserPanelProps {
@@ -91,10 +95,14 @@ interface UserPanelProps {
 }
 
 export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: UserPanelProps) {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<"inscricoes" | "documento" | "oracoes">("inscricoes");
   const [onlyMyMasses, setOnlyMyMasses] = useState(false);
   const [showBadges, setShowBadges] = useState(false);
   const [showRanking, setShowRanking] = useState(false);
+  const [showTeamPhotos, setShowTeamPhotos] = useState(false);
+  const [pendingQuizCount, setPendingQuizCount] = useState(0);
+  const [totalQuizCount, setTotalQuizCount] = useState(0);
   const [showUnavailabilityModal, setShowUnavailabilityModal] = useState(false);
   const [myUnavailabilities, setMyUnavailabilities] = useState<UnavailabilityItem[]>(() => {
     try {
@@ -186,6 +194,13 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
       } catch { }
     });
     getScaleRules().then(setScaleRules).catch(() => { });
+    quizService
+      .getAvailableQuizzes()
+      .then((list) => {
+        setTotalQuizCount(list.length);
+        setPendingQuizCount(list.filter((q) => !q.isAnswered).length);
+      })
+      .catch(() => { });
     loadSwapRequests();
     loadUnreadNotifications();
     getMyUnavailabilities()
@@ -983,6 +998,31 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
     return { byMonth, byWeek };
   }, [masses, user.id]);
 
+  const teamPhotosCount = useMemo(() => {
+    return masses.filter((m) => m.hasPhoto).length;
+  }, [masses]);
+
+  const quotaSummary = useMemo(() => {
+    const selectedYmKey = `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, "0")}`;
+    const monthUsed = myQuotaUsage.byMonth[selectedYmKey] || 0;
+
+    const cutoffMs = Date.now() - 60 * 60 * 1000;
+    const futureValid = masses
+      .filter((m) => !m.name?.includes("Ajuste de Pontos") && new Date(m.date).getTime() >= cutoffMs)
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+    const activeWeekMass = futureValid.find((m) => m.open) || futureValid[0] || null;
+    const activeWeekKey = activeWeekMass?.weekCycleKey || "";
+    const weekUsed = activeWeekKey ? myQuotaUsage.byWeek[activeWeekKey] || 0 : 0;
+    const activeWeekExempt = activeWeekMass?.limitExemptReason || null;
+
+    return {
+      monthUsed,
+      weekUsed,
+      activeWeekExempt,
+    };
+  }, [masses, selectedDate, myQuotaUsage]);
+
   const formatScheduledOpenLabel = (iso?: string | null): string => {
     if (!iso) return "EM BREVE";
     const d = new Date(iso);
@@ -1112,6 +1152,13 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
             initialClaim={pendingPrize.claim || null}
             onClaimed={handleBalloonClaimed}
             onClose={handleCloseWinnerModal}
+          />
+        )}
+        {showTeamPhotos && (
+          <TeamPhotosModal
+            masses={masses}
+            currentUserId={user.id}
+            onClose={() => setShowTeamPhotos(false)}
           />
         )}
       </Suspense>
@@ -1503,6 +1550,138 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
           >
             <LogOut size={17} />
             <span>Sair</span>
+          </button>
+        </div>
+
+        {/* ATALHOS DE COMUNIDADE: RECICLAGEM (QUIZ) E MURAL DE FOTOS */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "1fr 1fr",
+            gap: "8px",
+            marginTop: "8px",
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => navigate("/formacao/quizzes")}
+            style={{
+              background: "#FFFFFF",
+              border: pendingQuizCount > 0 ? "1.5px solid #D97706" : `1px solid ${theme.colors.border}`,
+              borderRadius: "12px",
+              padding: "9px 11px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "8px",
+              cursor: "pointer",
+              boxShadow: "0 2px 8px rgba(44, 26, 16, 0.05)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
+              <div
+                style={{
+                  background: pendingQuizCount > 0 ? "#FEF3C7" : "#F5EFE6",
+                  color: pendingQuizCount > 0 ? "#B45309" : theme.colors.primary,
+                  width: 30,
+                  height: 30,
+                  borderRadius: "8px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                }}
+              >
+                <GraduationCap size={17} />
+              </div>
+              <div style={{ textAlign: "left", minWidth: 0 }}>
+                <div style={{ fontSize: "0.78rem", fontWeight: 800, color: theme.colors.primary, lineHeight: 1.15 }}>
+                  Reciclagem
+                </div>
+                <div style={{ fontSize: "0.66rem", color: "#785A3C", fontWeight: 600 }}>
+                  {pendingQuizCount > 0
+                    ? `${pendingQuizCount} quiz novo!`
+                    : totalQuizCount > 0
+                      ? "Quizzes em dia"
+                      : "Quizzes litúrgicos"}
+                </div>
+              </div>
+            </div>
+            {pendingQuizCount > 0 && (
+              <span
+                style={{
+                  background: "#D97706",
+                  color: "#FFFFFF",
+                  fontSize: "0.65rem",
+                  fontWeight: 900,
+                  padding: "2px 7px",
+                  borderRadius: "999px",
+                  flexShrink: 0,
+                }}
+              >
+                {pendingQuizCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowTeamPhotos(true)}
+            style={{
+              background: "#FFFFFF",
+              border: `1px solid ${theme.colors.border}`,
+              borderRadius: "12px",
+              padding: "9px 11px",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "8px",
+              cursor: "pointer",
+              boxShadow: "0 2px 8px rgba(44, 26, 16, 0.05)",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
+              <div
+                style={{
+                  background: "#F5EFE6",
+                  color: theme.colors.primary,
+                  width: 30,
+                  height: 30,
+                  borderRadius: "8px",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  flexShrink: 0,
+                }}
+              >
+                <Camera size={16} />
+              </div>
+              <div style={{ textAlign: "left", minWidth: 0 }}>
+                <div style={{ fontSize: "0.78rem", fontWeight: 800, color: theme.colors.primary, lineHeight: 1.15 }}>
+                  Mural de Fotos
+                </div>
+                <div style={{ fontSize: "0.66rem", color: "#785A3C", fontWeight: 600 }}>
+                  {teamPhotosCount > 0
+                    ? `${teamPhotosCount} ${teamPhotosCount === 1 ? "registro" : "registros"} (7 dias)`
+                    : "Últimos 7 dias"}
+                </div>
+              </div>
+            </div>
+            {teamPhotosCount > 0 && (
+              <span
+                style={{
+                  background: theme.colors.primary,
+                  color: "#FDFBF7",
+                  fontSize: "0.65rem",
+                  fontWeight: 900,
+                  padding: "2px 7px",
+                  borderRadius: "999px",
+                  flexShrink: 0,
+                }}
+              >
+                {teamPhotosCount}
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -1959,6 +2138,133 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                 <ChevronRight size={18} />
               </button>
             </div>
+
+            {/* RESUMO DA COTA DO MÊS E DA SEMANA NO TOPO */}
+            {scaleRules.limitsEnabled && (
+              <div
+                className="no-print"
+                style={{
+                  maxWidth: "460px",
+                  margin: "0 auto 10px auto",
+                  padding: "0 16px",
+                  boxSizing: "border-box",
+                  width: "100%",
+                }}
+              >
+                <div
+                  style={{
+                    background: "#FFFFFF",
+                    border: `1px solid ${theme.colors.border}`,
+                    borderRadius: "14px",
+                    padding: "10px 13px",
+                    boxShadow: "0 2px 8px rgba(44, 26, 16, 0.04)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "8px",
+                  }}
+                >
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                    {/* Cota Semanal */}
+                    <div
+                      style={{
+                        background: "#FAF8F5",
+                        border: `1px solid ${theme.colors.borderLight}`,
+                        borderRadius: "10px",
+                        padding: "7px 10px",
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.71rem" }}>
+                        <span style={{ color: "#785A3C", fontWeight: 700 }}>Esta semana</span>
+                        <strong
+                          style={{
+                            color: quotaSummary.weekUsed >= scaleRules.weeklyLimit ? "#B45309" : theme.colors.primary,
+                            fontSize: "0.78rem",
+                          }}
+                        >
+                          {quotaSummary.weekUsed}/{scaleRules.weeklyLimit}
+                        </strong>
+                      </div>
+                      <div
+                        style={{
+                          width: "100%",
+                          height: "5px",
+                          background: "#EAE3D5",
+                          borderRadius: "999px",
+                          overflow: "hidden",
+                          marginTop: "5px",
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${Math.min(100, Math.round((quotaSummary.weekUsed / Math.max(1, scaleRules.weeklyLimit)) * 100))}%`,
+                            height: "100%",
+                            borderRadius: "999px",
+                            background:
+                              quotaSummary.weekUsed >= scaleRules.weeklyLimit
+                                ? "linear-gradient(90deg, #B8925A 0%, #D97706 100%)"
+                                : "linear-gradient(90deg, #4A3222 0%, #785A3C 100%)",
+                            transition: "width 0.3s ease",
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Cota Mensal */}
+                    <div
+                      style={{
+                        background: "#FAF8F5",
+                        border: `1px solid ${theme.colors.borderLight}`,
+                        borderRadius: "10px",
+                        padding: "7px 10px",
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.71rem" }}>
+                        <span style={{ color: "#785A3C", fontWeight: 700, textTransform: "capitalize" }}>
+                          {currentMonthName}
+                        </span>
+                        <strong
+                          style={{
+                            color: quotaSummary.monthUsed >= scaleRules.monthlyLimit ? "#B45309" : theme.colors.primary,
+                            fontSize: "0.78rem",
+                          }}
+                        >
+                          {quotaSummary.monthUsed}/{scaleRules.monthlyLimit}
+                        </strong>
+                      </div>
+                      <div
+                        style={{
+                          width: "100%",
+                          height: "5px",
+                          background: "#EAE3D5",
+                          borderRadius: "999px",
+                          overflow: "hidden",
+                          marginTop: "5px",
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${Math.min(100, Math.round((quotaSummary.monthUsed / Math.max(1, scaleRules.monthlyLimit)) * 100))}%`,
+                            height: "100%",
+                            borderRadius: "999px",
+                            background:
+                              quotaSummary.monthUsed >= scaleRules.monthlyLimit
+                                ? "linear-gradient(90deg, #B8925A 0%, #D97706 100%)"
+                                : "linear-gradient(90deg, #4A3222 0%, #785A3C 100%)",
+                            transition: "width 0.3s ease",
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div style={{ fontSize: "0.68rem", color: "#8C7360", textAlign: "center", fontWeight: 600 }}>
+                    {quotaSummary.activeWeekExempt
+                      ? `✨ ${quotaSummary.activeWeekExempt}: limites liberados!`
+                      : `⏰ Abertura semanal: Seg às ${scaleRules.releaseTime} • 🔓 Repescagem livre ${scaleRules.lastMinuteUnlockHours}h antes`}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* BARRA DE FILTRO RÁPIDO: TODAS X MINHAS ESCALAS */}
             <div

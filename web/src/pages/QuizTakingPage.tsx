@@ -2,12 +2,15 @@ import { useEffect, useState, useRef } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Clock, CheckCircle } from "lucide-react";
 import { quizService } from "../services/quizService";
+import { getStoredUser } from "../services/storage/localStorage.service";
 import { Quiz } from "../types/types";
 import { theme } from "../theme/theme";
 
 export function QuizTakingPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const storedUser = getStoredUser();
+  const isIndividualAccount = Boolean(storedUser && storedUser.role !== "em_formacao");
   const [quiz, setQuiz] = useState<Quiz | null>(null);
   const [loading, setLoading] = useState(true);
   const [timeLeft, setTimeLeft] = useState(0);
@@ -15,10 +18,12 @@ export function QuizTakingPage() {
   const [finished, setFinished] = useState(false);
   const [score, setScore] = useState<number | null>(null);
   const [timeoutMsg, setTimeoutMsg] = useState(false);
-  
-  // States for name since formandos share login
-  const [responderName, setResponderName] = useState("");
-  const [nameConfirmed, setNameConfirmed] = useState(false);
+
+  // Para contas individuais (servos ativos), já identifica automaticamente; para conta compartilhada de formação, pede nome
+  const [responderName, setResponderName] = useState(() =>
+    isIndividualAccount && storedUser?.name ? storedUser.name : ""
+  );
+  const [nameConfirmed, setNameConfirmed] = useState(() => isIndividualAccount);
 
   // Use ref to keep track of latest values for auto-submit
   const stateRef = useRef({ id, answers, timeSpentSeconds: 0, responderName: "" });
@@ -35,14 +40,20 @@ export function QuizTakingPage() {
         const found = quizzes.find((q) => q.id === id);
         if (found) {
           setQuiz(found);
+          if (found.isAnswered) {
+            setLoading(false);
+            return;
+          }
           const saved = localStorage.getItem(`quiz_progress_${id}`);
           if (saved) {
             try {
               const parsed = JSON.parse(saved);
-              setResponderName(parsed.responderName || "");
-              setNameConfirmed(parsed.nameConfirmed || false);
+              if (!isIndividualAccount) {
+                setResponderName(parsed.responderName || "");
+                setNameConfirmed(parsed.nameConfirmed || false);
+              }
               
-              if (parsed.nameConfirmed && parsed.responderName) {
+              if (!isIndividualAccount && parsed.nameConfirmed && parsed.responderName) {
                 // Check if already answered in background
                 const resultCheck = await quizService.checkResult(id!, parsed.responderName);
                 if (resultCheck.isAnswered) {
@@ -333,17 +344,19 @@ export function QuizTakingPage() {
   return (
     <div style={{ minHeight: "100vh", background: theme.colors.background, paddingBottom: "80px" }}>
       {/* Sticky Header with Timer */}
-      <div style={{ position: "sticky", top: 0, zIndex: 10, background: "white", padding: "15px 20px", display: "flex", justifyContent: "space-between", alignItems: "center", boxShadow: "0 2px 10px rgba(0,0,0,0.05)" }}>
-        <div style={{ fontWeight: "bold", color: theme.colors.textMain }}>
-          {quiz.title}
-        </div>
-        <div style={{ 
-          display: "flex", alignItems: "center", gap: "8px", fontWeight: "bold", fontSize: "1.2rem", 
-          color: isLowTime ? theme.colors.dangerDark : theme.colors.primary,
-          background: isLowTime ? "#ffebee" : "#f5f5f5", padding: "5px 12px", borderRadius: "20px"
-        }}>
-          <Clock size={20} />
-          <span>{formatTime(timeLeft)}</span>
+      <div style={{ position: "sticky", top: 0, zIndex: 10, background: "white", padding: "14px 16px", boxShadow: "0 2px 10px rgba(0,0,0,0.05)" }}>
+        <div style={{ maxWidth: "600px", margin: "0 auto", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}>
+          <div style={{ fontWeight: "bold", color: theme.colors.textMain }}>
+            {quiz.title}
+          </div>
+          <div style={{
+            display: "flex", alignItems: "center", gap: "8px", fontWeight: "bold", fontSize: "1.1rem",
+            color: isLowTime ? theme.colors.dangerDark : theme.colors.primary,
+            background: isLowTime ? "#ffebee" : "#f5f5f5", padding: "5px 12px", borderRadius: "20px", flexShrink: 0
+          }}>
+            <Clock size={18} />
+            <span>{formatTime(timeLeft)}</span>
+          </div>
         </div>
       </div>
 
@@ -393,19 +406,19 @@ export function QuizTakingPage() {
       </div>
 
       {/* Floating Submit Button */}
-      <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "white", padding: "15px", borderTop: `1px solid ${theme.colors.border}`, display: "flex", justifyContent: "center" }}>
-        <button 
-          className="quiz-submit-btn" 
+      <div style={{ position: "fixed", bottom: 0, left: 0, right: 0, background: "white", padding: "12px 16px", borderTop: `1px solid ${theme.colors.border}`, display: "flex", justifyContent: "center" }}>
+        <button
+          className="quiz-submit-btn"
           onClick={() => {
-            if (confirm("Tem certeza que deseja finalizar e enviar o AVA?")) {
+            if (confirm("Tem certeza que deseja finalizar e enviar o quiz?")) {
               setFinished(true);
               submitFinal(false);
             }
           }}
-          style={{ width: "100%", padding: "15px", borderRadius: "8px", border: "none", background: theme.colors.primary, color: "white", fontWeight: "bold", fontSize: "1.1rem", display: "flex", justifyContent: "center", gap: "10px", alignItems: "center", cursor: "pointer", marginTop: "10px" }}
+          style={{ width: "100%", maxWidth: "600px", padding: "14px", borderRadius: "10px", border: "none", background: theme.colors.primary, color: "white", fontWeight: "bold", fontSize: "1.02rem", display: "flex", justifyContent: "center", gap: "8px", alignItems: "center", cursor: "pointer" }}
         >
-          <CheckCircle size={24} />
-          <span>Finalizar AVA</span>
+          <CheckCircle size={22} />
+          <span>Finalizar Quiz</span>
         </button>
       </div>
     </div>

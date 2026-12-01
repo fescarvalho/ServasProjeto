@@ -220,7 +220,8 @@ function App() {
           <Route path="/formacao/modulo/:id" element={<ModuleViewer />} />
           <Route path="/formacao/manual" element={<ManualViewer />} />
           
-          <Route element={<ProtectedRoute user={user} allowedRoles={['em_formacao']} redirectPath="/escalas" />}>
+          {/* Quizzes / Reciclagem Litúrgica — acessível para formação, servos ativos e admin */}
+          <Route element={<ProtectedRoute user={user} allowedRoles={['em_formacao', 'USER', 'ADMIN']} redirectPath="/login" />}>
             <Route path="/formacao/quizzes" element={<QuizListPage />} />
             <Route path="/formacao/quizzes/:id" element={<QuizTakingPage />} />
           </Route>

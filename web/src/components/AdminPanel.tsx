@@ -36,7 +36,8 @@ import {
   Cake,
   MessageCircle,
   Download,
-  Gift
+  Gift,
+  GraduationCap
 } from "lucide-react";
 import { Mass, MassPhotoData, User, Signup } from "../types/types";
 import { formatRole, setGlobalUserGenders, getUserGender } from "../constants/roles";
@@ -94,6 +95,8 @@ const LoginLogs = lazy(() => import("./LoginLogs").then((m) => ({ default: m.Log
 const ReminderModal = lazy(() => import("./ReminderModal").then((m) => ({ default: m.ReminderModal })));
 const PrizeManagerModal = lazy(() => import("./PrizeManagerModal").then((m) => ({ default: m.PrizeManagerModal })));
 const ScaleRulesModal = lazy(() => import("./ScaleRulesModal").then((m) => ({ default: m.ScaleRulesModal })));
+const TeamPhotosModal = lazy(() => import("./TeamPhotosModal").then((m) => ({ default: m.TeamPhotosModal })));
+const AdminQuizManager = lazy(() => import("./AdminQuizManager").then((m) => ({ default: m.AdminQuizManager })));
 
 // ── MassForm extracted OUTSIDE AdminPanel to prevent unmount on every keystroke ──
 interface MassFormProps {
@@ -450,6 +453,8 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
   const [prizeOverview, setPrizeOverview] = useState<AdminPrizeOverview | null>(null);
   const [showPrizeModal, setShowPrizeModal] = useState(false);
   const [showScaleRulesModal, setShowScaleRulesModal] = useState(false);
+  const [showTeamPhotosModal, setShowTeamPhotosModal] = useState(false);
+  const [showQuizManagerModal, setShowQuizManagerModal] = useState(false);
   const [dismissedPrizeBanner, setDismissedPrizeBanner] = useState(false);
   const [showMonthlyAbsencesModal, setShowMonthlyAbsencesModal] = useState(false);
   const [suspensionModalServa, setSuspensionModalServa] = useState<{
@@ -1405,6 +1410,107 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
             onSaved={() => onUpdate()}
           />
         )}
+        {showTeamPhotosModal && isAdmin && (
+          <TeamPhotosModal
+            masses={masses}
+            currentUserId={user.id}
+            isAdmin
+            onClose={() => setShowTeamPhotosModal(false)}
+            onPhotoDeleted={() => onUpdate()}
+          />
+        )}
+        {showQuizManagerModal && isAdmin && (
+          <div
+            onClick={() => setShowQuizManagerModal(false)}
+            style={{
+              position: "fixed",
+              inset: 0,
+              backgroundColor: "rgba(0,0,0,0.65)",
+              display: "flex",
+              justifyContent: "center",
+              alignItems: "center",
+              zIndex: 10025,
+              padding: "12px",
+              backdropFilter: "blur(3px)",
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                background: "#FAF8F5",
+                width: "100%",
+                maxWidth: "820px",
+                maxHeight: "90vh",
+                borderRadius: "18px",
+                overflowY: "auto",
+                overflowX: "hidden",
+                WebkitOverflowScrolling: "touch",
+                overscrollBehavior: "contain",
+                boxSizing: "border-box",
+                boxShadow: "0 24px 60px rgba(0,0,0,0.38)",
+                border: `1px solid ${theme.colors.border}`,
+              }}
+            >
+              <div
+                style={{
+                  position: "sticky",
+                  top: 0,
+                  zIndex: 20,
+                  background: theme.colors.primaryGradient,
+                  color: "#FFFFFF",
+                  padding: "14px 16px",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "10px",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  <div
+                    style={{
+                      background: "rgba(255,255,255,0.18)",
+                      padding: "8px",
+                      borderRadius: "10px",
+                      display: "flex",
+                    }}
+                  >
+                    <GraduationCap size={20} color="#FFFFFF" />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: "1.02rem", fontWeight: 800, color: "#FFFFFF", lineHeight: 1.2 }}>
+                      Quizzes & Reciclagem Litúrgica
+                    </div>
+                    <span style={{ fontSize: "0.74rem", color: "rgba(255,255,255,0.88)" }}>
+                      Crie, publique e acompanhe as notas dos servos e formandos
+                    </span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowQuizManagerModal(false)}
+                  style={{
+                    background: "rgba(255,255,255,0.2)",
+                    border: "none",
+                    borderRadius: "50%",
+                    width: 30,
+                    height: 30,
+                    color: "#FFFFFF",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <div style={{ padding: "16px" }}>
+                <AdminQuizManager />
+              </div>
+            </div>
+          </div>
+        )}
       </Suspense>
 
       {/* ALERTA DE REPETIÇÃO DE FUNÇÃO (3+ ESCALAS SEGUIDAS NA MESMA FUNÇÃO) */}
@@ -2055,6 +2161,34 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                       <Clock size={18} />
                     </div>
                     <span>Regras & Limites</span>
+                  </button>
+
+                  <button
+                    className="tool-card-btn"
+                    style={{ padding: "12px 10px" }}
+                    onClick={() => {
+                      setShowTeamPhotosModal(true);
+                      setShowToolsModal(false);
+                    }}
+                  >
+                    <div className="tool-card-icon" style={{ background: "#F5EFE6", color: "#4A3222" }}>
+                      <Camera size={18} />
+                    </div>
+                    <span>Mural de Fotos</span>
+                  </button>
+
+                  <button
+                    className="tool-card-btn"
+                    style={{ padding: "12px 10px" }}
+                    onClick={() => {
+                      setShowQuizManagerModal(true);
+                      setShowToolsModal(false);
+                    }}
+                  >
+                    <div className="tool-card-icon" style={{ background: "#FEF3C7", color: "#92400E" }}>
+                      <GraduationCap size={18} />
+                    </div>
+                    <span>Quizzes & Reciclagem</span>
                   </button>
 
                   <button

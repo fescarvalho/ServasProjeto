@@ -10,19 +10,44 @@ export async function getAvailableQuizzes(req: Request, res: Response): Promise<
       return;
     }
 
-    // Busca quizzes publicados
-    const quizzes = await prisma.quiz.findMany({
-      where: { status: "PUBLICADO" },
-      orderBy: { createdAt: "desc" },
-    });
+    const [currentUser, quizzes] = await Promise.all([
+      prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, role: true, name: true },
+      }),
+      prisma.quiz.findMany({
+        where: { status: "PUBLICADO" },
+        orderBy: { createdAt: "desc" },
+      }),
+    ]);
+
+    const isIndividualAccount = currentUser && currentUser.role !== "em_formacao";
+    let myResultsByQuiz: Record<string, { totalScore: number; answers: any }> = {};
+
+    if (isIndividualAccount && quizzes.length > 0) {
+      const myResults = await prisma.quizResult.findMany({
+        where: {
+          userId,
+          quizId: { in: quizzes.map((q) => q.id) },
+        },
+        select: { quizId: true, totalScore: true, answers: true },
+      });
+      for (const r of myResults) {
+        myResultsByQuiz[r.quizId] = { totalScore: r.totalScore, answers: r.answers };
+      }
+    }
 
     const response = quizzes.map((quiz) => {
+      const myRes = myResultsByQuiz[quiz.id];
       return {
         id: quiz.id,
         title: quiz.title,
         description: quiz.description,
         timeLimitMinutes: quiz.timeLimitMinutes,
-        questions: quiz.questions, 
+        questions: quiz.questions,
+        isAnswered: Boolean(myRes),
+        score: myRes ? myRes.totalScore : undefined,
+        answers: myRes ? myRes.answers : undefined,
       };
     });
 
@@ -44,13 +69,26 @@ export async function submitQuizResult(req: Request, res: Response): Promise<voi
     const id = req.params.id as string;
     const { timeSpentSeconds, answers, responderName } = req.body; 
 
-    if (!responderName || responderName.trim() === "") {
+    const currentUser = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role: true, name: true },
+    });
+
+    const resolvedName =
+      currentUser && currentUser.role !== "em_formacao"
+        ? currentUser.name
+        : String(responderName || "").trim();
+
+    if (!resolvedName) {
       res.status(400).json({ error: "O nome do respondente é obrigatório." });
       return;
     }
 
     const existingResult = await prisma.quizResult.findFirst({
-      where: { quizId: id, responderName }
+      where:
+        currentUser && currentUser.role !== "em_formacao"
+          ? { quizId: id, userId }
+          : { quizId: id, responderName: resolvedName },
     });
 
     if (existingResult) {
@@ -92,7 +130,7 @@ export async function submitQuizResult(req: Request, res: Response): Promise<voi
       data: {
         quizId: id,
         userId,
-        responderName,
+        responderName: resolvedName,
         totalScore,
         timeSpentSeconds,
         answers: answers || {},
