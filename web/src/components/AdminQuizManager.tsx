@@ -1,7 +1,8 @@
-import { useState, useEffect, Fragment } from "react";
+import { useState, useEffect } from "react";
 import { PlusCircle, Trash2, ChevronDown, ChevronUp, BookOpen, Clock, CalendarClock, Trophy, Loader2, Save, X, Plus, Copy, Edit, ArrowUp, ArrowDown, Lock } from "lucide-react";
 import { Quiz, QuizQuestion, QuizResult } from "../types/types";
 import { adminQuizService } from "../services/adminQuizService";
+import { buildShortNamesData, formatServoName } from "../utils/format.utils";
 import { theme } from "../theme/theme";
 
 function toLocalDateTimeInput(iso?: string | null): string {
@@ -286,7 +287,7 @@ export function AdminQuizManager() {
   }
 
   return (
-    <div style={{ padding: "20px" }}>
+    <div style={{ padding: "14px 12px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "20px" }}>
         <h2 style={{ color: theme.colors.textMain, margin: 0 }}>Gerenciar AVA</h2>
         {!showForm && (
@@ -639,260 +640,427 @@ export function AdminQuizManager() {
                 </div>
 
                 {isExpanded && (
-                  <div style={{ padding: "20px", borderTop: "1px solid #eee", background: "#fafafa" }}>
-                    <h4 style={{ margin: "0 0 15px 0", color: theme.colors.textMain }}>Resultados do AVA</h4>
-                    
+                  <div style={{ padding: "14px 12px", borderTop: "1px solid #ECE6DC", background: "#FAF8F5" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "10px", gap: "8px" }}>
+                      <h4 style={{ margin: 0, color: theme.colors.primary, fontSize: "0.95rem", fontWeight: 800 }}>
+                        Resultados ({results.length})
+                      </h4>
+                      {results.length > 0 && (
+                        <span style={{ fontSize: "0.73rem", color: theme.colors.textSecondary, fontWeight: 600 }}>
+                          Toque na linha para ver respostas
+                        </span>
+                      )}
+                    </div>
+
                     {results.length === 0 ? (
-                      <p style={{ color: "#888", fontSize: "0.9rem", fontStyle: "italic", textAlign: "center", padding: "20px 0" }}>Nenhum servo respondeu a este AVA ainda.</p>
+                      <p style={{ color: "#888", fontSize: "0.88rem", fontStyle: "italic", textAlign: "center", padding: "18px 0", margin: 0 }}>
+                        Nenhum servo respondeu a este quiz ainda.
+                      </p>
                     ) : (
-                      <div style={{ overflowX: "auto" }}>
-                        <table style={{ width: "100%", borderCollapse: "collapse", background: "white", borderRadius: "8px", overflow: "hidden", border: "1px solid #e0e0e0" }}>
-                          <thead style={{ background: "#f5f5f5" }}>
-                            <tr>
-                              <th style={{ padding: "12px", textAlign: "left", fontSize: "0.85rem", color: "#555", borderBottom: "2px solid #ddd" }}>Nome do Servo</th>
-                              <th style={{ padding: "12px", textAlign: "center", fontSize: "0.85rem", color: "#555", borderBottom: "2px solid #ddd" }}>Pontuação</th>
-                              <th style={{ padding: "12px", textAlign: "center", fontSize: "0.85rem", color: "#555", borderBottom: "2px solid #ddd" }}>Tempo Gasto</th>
-                              <th style={{ padding: "12px", textAlign: "right", fontSize: "0.85rem", color: "#555", borderBottom: "2px solid #ddd" }}>Data</th>
-                            </tr>
-                          </thead>
-                          <tbody>
+                      (() => {
+                        const localShortMap = buildShortNamesData(
+                          results.map((item) => ({
+                            id: item.userId || item.id,
+                            name: item.responderName,
+                          }))
+                        );
+
+                        return (
+                          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
                             {results.map((r: QuizResult) => {
-                              const multipleChoiceQuestions = quiz.questions.filter(q => q.type !== "OPEN_ENDED").length;
-                              const maxScore = multipleChoiceQuestions > 0 ? multipleChoiceQuestions : 1; // Prevent div by 0
+                              const multipleChoiceQuestions = quiz.questions.filter((q) => q.type !== "OPEN_ENDED").length;
+                              const maxScore = multipleChoiceQuestions > 0 ? multipleChoiceQuestions : 1;
                               const percentage = (r.totalScore / maxScore) * 100;
-                              const colorClass = percentage >= 70 ? theme.colors.success : (percentage >= 50 ? theme.colors.warning : theme.colors.danger);
-                              
+                              const scoreBg =
+                                percentage >= 70 ? "#DCFCE7" : percentage >= 50 ? "#FEF3C7" : "#FEE2E2";
+                              const scoreColor =
+                                percentage >= 70 ? "#166534" : percentage >= 50 ? "#92400E" : "#991B1B";
+                              const scoreBorder =
+                                percentage >= 70 ? "#86EFAC" : percentage >= 50 ? "#FCD34D" : "#FCA5A5";
+
                               const isResultExpanded = expandedResultId === r.id;
                               const meta = (r.answers as any)?.__meta;
                               const leftScreenFlag = Boolean(meta?.autoClosedOnLeave);
                               const multiDeviceFlag = Boolean(meta?.multiDeviceBlocked);
                               const inProgressFlag = Boolean(meta?.inProgress);
-                              
+                              const earnedRankingPts = Boolean(
+                                !inProgressFlag &&
+                                  quiz.pointsValue &&
+                                  quiz.pointsValue > 0 &&
+                                  multipleChoiceQuestions > 0 &&
+                                  r.totalScore >= multipleChoiceQuestions
+                              );
+
+                              const globalShort = formatServoName(r.responderName, r.userId);
+                              const localShort = localShortMap.byId[r.userId || r.id] || globalShort;
+                              const shortName =
+                                localShort.split(/\s+/).length > globalShort.split(/\s+/).length
+                                  ? localShort
+                                  : globalShort;
+
+                              const formattedDate = r.createdAt
+                                ? new Date(r.createdAt).toLocaleString("pt-BR", {
+                                    day: "2-digit",
+                                    month: "2-digit",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })
+                                : "";
+
                               return (
-                                <Fragment key={r.id}>
-                                  <tr 
-                                    style={{
-                                      borderBottom: "1px solid #eee",
-                                      cursor: "pointer",
-                                      background: isResultExpanded
-                                        ? "#f0f7ff"
+                                <div
+                                  key={r.id}
+                                  style={{
+                                    background: isResultExpanded
+                                      ? "#FFFFFF"
+                                      : leftScreenFlag || multiDeviceFlag
+                                      ? "#FFF5F5"
+                                      : inProgressFlag
+                                      ? "#FFFDF2"
+                                      : "#FFFFFF",
+                                    border: `1px solid ${
+                                      isResultExpanded
+                                        ? theme.colors.secondary
                                         : leftScreenFlag || multiDeviceFlag
-                                        ? "#FEF2F2"
+                                        ? "#FECACA"
                                         : inProgressFlag
-                                        ? "#FFFBEB"
-                                        : "white",
-                                    }}
+                                        ? "#FDE68A"
+                                        : "#E6DFD3"
+                                    }`,
+                                    borderRadius: "12px",
+                                    overflow: "hidden",
+                                    boxShadow: "0 1px 4px rgba(44, 26, 16, 0.04)",
+                                  }}
+                                >
+                                  <div
                                     onClick={() => setExpandedResultId(isResultExpanded ? null : r.id)}
+                                    style={{
+                                      padding: "11px 12px",
+                                      cursor: "pointer",
+                                      display: "flex",
+                                      flexDirection: "column",
+                                      gap: "6px",
+                                    }}
                                   >
-                                    <td style={{ padding: "12px", fontWeight: "bold", color: theme.colors.textMain }}>
-                                      <div>{r.responderName}</div>
-                                      <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", marginTop: "3px" }}>
-                                        {inProgressFlag && (
+                                    {/* LINHA 1: Nome curto alinhado à esquerda | Nota + ações alinhadas à direita */}
+                                    <div
+                                      style={{
+                                        display: "flex",
+                                        alignItems: "center",
+                                        justifyContent: "space-between",
+                                        gap: "8px",
+                                      }}
+                                    >
+                                      <div
+                                        title={r.responderName}
+                                        style={{
+                                          fontWeight: 800,
+                                          fontSize: "0.93rem",
+                                          color: theme.colors.textMain,
+                                          minWidth: 0,
+                                          overflow: "hidden",
+                                          textOverflow: "ellipsis",
+                                          whiteSpace: "nowrap",
+                                        }}
+                                      >
+                                        {shortName}
+                                      </div>
+
+                                      <div
+                                        style={{
+                                          display: "flex",
+                                          alignItems: "center",
+                                          gap: "6px",
+                                          flexShrink: 0,
+                                        }}
+                                      >
+                                        {inProgressFlag ? (
                                           <span
                                             style={{
-                                              display: "inline-block",
-                                              fontSize: "0.68rem",
+                                              fontSize: "0.74rem",
                                               fontWeight: 800,
+                                              padding: "2px 8px",
+                                              borderRadius: "999px",
                                               background: "#FEF3C7",
                                               color: "#92400E",
                                               border: "1px solid #FCD34D",
-                                              padding: "1px 7px",
-                                              borderRadius: "999px",
+                                              whiteSpace: "nowrap",
                                             }}
                                           >
-                                            ⏳ Em andamento agora
+                                            ⏳ Em andamento
                                           </span>
-                                        )}
-                                        {leftScreenFlag && (
+                                        ) : (
                                           <span
                                             style={{
-                                              display: "inline-block",
-                                              fontSize: "0.68rem",
+                                              fontSize: "0.78rem",
                                               fontWeight: 800,
-                                              background: "#FEE2E2",
-                                              color: "#991B1B",
-                                              border: "1px solid #FCA5A5",
-                                              padding: "1px 7px",
+                                              padding: "2px 9px",
                                               borderRadius: "999px",
+                                              background: scoreBg,
+                                              color: scoreColor,
+                                              border: `1px solid ${scoreBorder}`,
+                                              whiteSpace: "nowrap",
                                             }}
                                           >
-                                            ⚠️ Saiu da tela (encerrado auto)
+                                            {r.totalScore}/{maxScore} ({percentage.toFixed(0)}%)
                                           </span>
                                         )}
-                                        {multiDeviceFlag && (
-                                          <span
-                                            style={{
-                                              display: "inline-block",
-                                              fontSize: "0.68rem",
-                                              fontWeight: 800,
-                                              background: "#FEE2E2",
-                                              color: "#7F1D1D",
-                                              border: "1px solid #F87171",
-                                              padding: "1px 7px",
-                                              borderRadius: "999px",
-                                            }}
-                                          >
-                                            🔒 2º aparelho bloqueado
-                                          </span>
-                                        )}
+
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setExpandedResultId(isResultExpanded ? null : r.id);
+                                          }}
+                                          style={{
+                                            background: "#FAF8F5",
+                                            border: `1px solid ${theme.colors.border}`,
+                                            borderRadius: "7px",
+                                            color: theme.colors.primary,
+                                            cursor: "pointer",
+                                            width: "26px",
+                                            height: "26px",
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                            padding: 0,
+                                          }}
+                                          title="Ver Respostas"
+                                        >
+                                          {isResultExpanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+                                        </button>
+
+                                        <button
+                                          type="button"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleDeleteResult(r.id, r.responderName);
+                                          }}
+                                          style={{
+                                            background: "#FEF2F2",
+                                            border: "1px solid #FECACA",
+                                            borderRadius: "7px",
+                                            color: theme.colors.danger,
+                                            cursor: "pointer",
+                                            width: "26px",
+                                            height: "26px",
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                            padding: 0,
+                                          }}
+                                          title="Apagar Resultado"
+                                        >
+                                          <Trash2 size={14} />
+                                        </button>
                                       </div>
-                                    </td>
-                                    <td style={{ padding: "12px", textAlign: "center", fontWeight: "bold", color: inProgressFlag ? "#92400E" : colorClass }}>
-                                      {inProgressFlag ? (
-                                        "—"
-                                      ) : (
-                                        <div>
-                                          <div>{r.totalScore} / {maxScore} ({percentage.toFixed(0)}%)</div>
-                                          {Boolean(quiz.pointsValue && quiz.pointsValue > 0 && multipleChoiceQuestions > 0 && r.totalScore >= multipleChoiceQuestions) && (
+                                    </div>
+
+                                    {/* LINHA 2: Tempo e Data + Selos compactos sem quebrar em várias linhas */}
+                                    <div
+                                      style={{
+                                        display: "flex",
+                                        alignItems: "center",
+                                        justifyContent: "space-between",
+                                        flexWrap: "wrap",
+                                        gap: "6px",
+                                        fontSize: "0.76rem",
+                                        color: theme.colors.textSecondary,
+                                      }}
+                                    >
+                                      <span style={{ display: "inline-flex", alignItems: "center", gap: "6px", fontWeight: 600 }}>
+                                        <span style={{ display: "inline-flex", alignItems: "center", gap: "3px" }}>
+                                          <Clock size={12} /> {formatTime(r.timeSpentSeconds)}
+                                        </span>
+                                        {formattedDate && <span>• {formattedDate}</span>}
+                                      </span>
+
+                                      {(earnedRankingPts || leftScreenFlag || multiDeviceFlag) && (
+                                        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", alignItems: "center" }}>
+                                          {earnedRankingPts && (
                                             <span
                                               style={{
-                                                display: "inline-block",
-                                                marginTop: "2px",
                                                 fontSize: "0.68rem",
                                                 fontWeight: 800,
                                                 background: "#F3E8FF",
                                                 color: "#6B21A8",
                                                 border: "1px solid #D8B4FE",
-                                                padding: "1px 6px",
+                                                padding: "1px 7px",
                                                 borderRadius: "999px",
+                                                whiteSpace: "nowrap",
                                               }}
                                             >
-                                              🏆 +{quiz.pointsValue} {quiz.pointsValue === 1 ? "pt" : "pts"} ranking
+                                              🏆 +{quiz.pointsValue} {quiz.pointsValue === 1 ? "pt" : "pts"}
+                                            </span>
+                                          )}
+                                          {leftScreenFlag && (
+                                            <span
+                                              style={{
+                                                fontSize: "0.68rem",
+                                                fontWeight: 800,
+                                                background: "#FEE2E2",
+                                                color: "#991B1B",
+                                                border: "1px solid #FCA5A5",
+                                                padding: "1px 7px",
+                                                borderRadius: "999px",
+                                                whiteSpace: "nowrap",
+                                              }}
+                                            >
+                                              ⚠️ Saiu da tela
+                                            </span>
+                                          )}
+                                          {multiDeviceFlag && (
+                                            <span
+                                              style={{
+                                                fontSize: "0.68rem",
+                                                fontWeight: 800,
+                                                background: "#FEE2E2",
+                                                color: "#7F1D1D",
+                                                border: "1px solid #F87171",
+                                                padding: "1px 7px",
+                                                borderRadius: "999px",
+                                                whiteSpace: "nowrap",
+                                              }}
+                                            >
+                                              🔒 2º aparelho
                                             </span>
                                           )}
                                         </div>
                                       )}
-                                    </td>
-                                    <td style={{ padding: "12px", textAlign: "center", color: theme.colors.textSecondary, fontSize: "0.9rem" }}>
-                                      {formatTime(r.timeSpentSeconds)}
-                                    </td>
-                                    <td style={{ padding: "12px", textAlign: "right", color: theme.colors.textSecondary, fontSize: "0.85rem", whiteSpace: "nowrap" }}>
-                                      {new Date(r.createdAt || "").toLocaleDateString("pt-BR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}
-                                      <button 
-                                        onClick={(e) => { e.stopPropagation(); setExpandedResultId(isResultExpanded ? null : r.id); }}
-                                        style={{ background: "none", border: "none", color: theme.colors.primary, cursor: "pointer", marginLeft: "15px", padding: "2px", verticalAlign: "middle" }}
-                                        title="Ver Respostas"
-                                      >
-                                        {isResultExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                                      </button>
-                                      <button 
-                                        onClick={(e) => { e.stopPropagation(); handleDeleteResult(r.id, r.responderName); }}
-                                        style={{ background: "none", border: "none", color: theme.colors.danger, cursor: "pointer", marginLeft: "10px", padding: "2px", verticalAlign: "middle" }}
-                                        title="Apagar Resultado"
-                                      >
-                                        <Trash2 size={16} />
-                                      </button>
-                                    </td>
-                                  </tr>
+                                    </div>
+                                  </div>
+
                                   {isResultExpanded && r.answers && (
-                                    <tr>
-                                      <td colSpan={4} style={{ padding: "15px", background: "#f8f9fa", borderBottom: "2px solid #ddd" }}>
-                                        <h5 style={{ margin: "0 0 10px 0", color: theme.colors.textMain }}>Desempenho de {r.responderName}:</h5>
-                                        
-                                        {(() => {
-                                          const wrongQuestions = quiz.questions.map((q, i) => ({ q, qIndex: i })).filter(({ q, qIndex }) => {
+                                    <div style={{ padding: "12px", background: "#FAF8F5", borderTop: "1px solid #E6DFD3" }}>
+                                      <div style={{ margin: "0 0 10px 0", fontSize: "0.82rem", color: theme.colors.textMain }}>
+                                        <strong>Servo(a):</strong> {r.responderName}
+                                      </div>
+
+                                      {(() => {
+                                        const wrongQuestions = quiz.questions
+                                          .map((q, i) => ({ q, qIndex: i }))
+                                          .filter(({ q, qIndex }) => {
                                             if (q.type === "OPEN_ENDED") return false;
                                             const selectedOptIndex = r.answers![qIndex.toString()];
                                             return !q.options[selectedOptIndex]?.isCorrect;
                                           });
 
-                                          const correctQuestions = quiz.questions.map((q, i) => ({ q, qIndex: i })).filter(({ q, qIndex }) => {
+                                        const correctQuestions = quiz.questions
+                                          .map((q, i) => ({ q, qIndex: i }))
+                                          .filter(({ q, qIndex }) => {
                                             if (q.type === "OPEN_ENDED") return false;
                                             const selectedOptIndex = r.answers![qIndex.toString()];
                                             return q.options[selectedOptIndex]?.isCorrect;
                                           });
-                                          
-                                          const openQuestions = quiz.questions.map((q, i) => ({ q, qIndex: i })).filter(({ q }) => q.type === "OPEN_ENDED");
 
-                                          return (
-                                            <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-                                              {wrongQuestions.length > 0 && (
-                                                <div>
-                                                  <h6 style={{ margin: "0 0 10px 0", color: theme.colors.danger, fontSize: "0.95rem" }}>❌ Respostas Incorretas (Múltipla Escolha)</h6>
-                                                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                                                    {wrongQuestions.map(({ q, qIndex }) => {
-                                                      const selectedOptIndex = r.answers![qIndex.toString()];
-                                                      return (
-                                                        <div key={q.id} style={{ padding: "10px", background: "white", borderRadius: "8px", borderLeft: `4px solid ${theme.colors.danger}` }}>
-                                                          <p style={{ margin: "0 0 5px 0", fontWeight: "bold", fontSize: "0.9rem" }}>{qIndex + 1}. {q.text}</p>
-                                                          <p style={{ margin: 0, fontSize: "0.85rem", color: theme.colors.danger }}>
-                                                            <strong>Marcou:</strong> {selectedOptIndex !== undefined ? q.options[selectedOptIndex]?.text || "Opção excluída" : "Não respondeu"} ❌
-                                                          </p>
-                                                          <p style={{ margin: "3px 0 0 0", fontSize: "0.85rem", color: theme.colors.success }}>
-                                                            <strong>Correta:</strong> {q.options.find(opt => opt.isCorrect)?.text}
-                                                          </p>
-                                                          {q.rationale && (
-                                                            <p style={{ margin: "5px 0 0 0", fontSize: "0.8rem", color: "#666", fontStyle: "italic" }}>
-                                                              💡 Justificativa: {q.rationale}
-                                                            </p>
-                                                          )}
-                                                        </div>
-                                                      );
-                                                    })}
-                                                  </div>
-                                                </div>
-                                              )}
+                                        const openQuestions = quiz.questions
+                                          .map((q, i) => ({ q, qIndex: i }))
+                                          .filter(({ q }) => q.type === "OPEN_ENDED");
 
-                                              {correctQuestions.length > 0 && (
-                                                <div>
-                                                  <h6 style={{ margin: "0 0 10px 0", color: theme.colors.success, fontSize: "0.95rem" }}>✅ Respostas Corretas (Múltipla Escolha)</h6>
-                                                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                                                    {correctQuestions.map(({ q, qIndex }) => {
-                                                      const selectedOptIndex = r.answers![qIndex.toString()];
-                                                      return (
-                                                        <div key={q.id} style={{ padding: "10px", background: "white", borderRadius: "8px", borderLeft: `4px solid ${theme.colors.success}` }}>
-                                                          <p style={{ margin: "0 0 5px 0", fontWeight: "bold", fontSize: "0.9rem" }}>{qIndex + 1}. {q.text}</p>
-                                                          <p style={{ margin: 0, fontSize: "0.85rem", color: theme.colors.success }}>
-                                                            <strong>Marcou:</strong> {selectedOptIndex !== undefined ? q.options[selectedOptIndex]?.text || "Opção excluída" : "Não respondeu"} ✅
+                                        return (
+                                          <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+                                            {wrongQuestions.length > 0 && (
+                                              <div>
+                                                <h6 style={{ margin: "0 0 8px 0", color: theme.colors.danger, fontSize: "0.86rem" }}>
+                                                  ❌ Respostas Incorretas
+                                                </h6>
+                                                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                                                  {wrongQuestions.map(({ q, qIndex }) => {
+                                                    const selectedOptIndex = r.answers![qIndex.toString()];
+                                                    return (
+                                                      <div key={q.id} style={{ padding: "10px", background: "white", borderRadius: "8px", borderLeft: `4px solid ${theme.colors.danger}` }}>
+                                                        <p style={{ margin: "0 0 5px 0", fontWeight: "bold", fontSize: "0.86rem" }}>
+                                                          {qIndex + 1}. {q.text}
+                                                        </p>
+                                                        <p style={{ margin: 0, fontSize: "0.82rem", color: theme.colors.danger }}>
+                                                          <strong>Marcou:</strong> {selectedOptIndex !== undefined ? q.options[selectedOptIndex]?.text || "Opção excluída" : "Não respondeu"} ❌
+                                                        </p>
+                                                        <p style={{ margin: "3px 0 0 0", fontSize: "0.82rem", color: theme.colors.success }}>
+                                                          <strong>Correta:</strong> {q.options.find((opt) => opt.isCorrect)?.text}
+                                                        </p>
+                                                        {q.rationale && (
+                                                          <p style={{ margin: "5px 0 0 0", fontSize: "0.78rem", color: "#666", fontStyle: "italic" }}>
+                                                            💡 Justificativa: {q.rationale}
                                                           </p>
-                                                        </div>
-                                                      );
-                                                    })}
-                                                  </div>
+                                                        )}
+                                                      </div>
+                                                    );
+                                                  })}
                                                 </div>
-                                              )}
-                                              
-                                              {openQuestions.length > 0 && (
-                                                <div>
-                                                  <h6 style={{ margin: "0 0 10px 0", color: theme.colors.primary, fontSize: "0.95rem" }}>📝 Respostas Dissertativas (Correção Manual)</h6>
-                                                  <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                                                    {openQuestions.map(({ q, qIndex }) => {
-                                                      const answerText = r.answers![qIndex.toString()] as any; // Para abertas, o frontend vai enviar string, vamos apenas exibir. (Requer ajuste no taking page depois).
-                                                      return (
-                                                        <div key={q.id} style={{ padding: "10px", background: "white", borderRadius: "8px", borderLeft: `4px solid ${theme.colors.primary}` }}>
-                                                          <p style={{ margin: "0 0 5px 0", fontWeight: "bold", fontSize: "0.9rem" }}>{qIndex + 1}. {q.text}</p>
-                                                          <div style={{ margin: "5px 0", padding: "8px", background: "#f5f5f5", borderRadius: "4px", fontSize: "0.85rem", color: "#333" }}>
-                                                            <strong>Resposta do Aluno:</strong><br/>
-                                                            {answerText || <span style={{color: "#999", fontStyle: "italic" }}>Não respondeu</span>}
+                                              </div>
+                                            )}
+
+                                            {correctQuestions.length > 0 && (
+                                              <div>
+                                                <h6 style={{ margin: "0 0 8px 0", color: theme.colors.success, fontSize: "0.86rem" }}>
+                                                  ✅ Respostas Corretas
+                                                </h6>
+                                                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                                                  {correctQuestions.map(({ q, qIndex }) => {
+                                                    const selectedOptIndex = r.answers![qIndex.toString()];
+                                                    return (
+                                                      <div key={q.id} style={{ padding: "10px", background: "white", borderRadius: "8px", borderLeft: `4px solid ${theme.colors.success}` }}>
+                                                        <p style={{ margin: "0 0 5px 0", fontWeight: "bold", fontSize: "0.86rem" }}>
+                                                          {qIndex + 1}. {q.text}
+                                                        </p>
+                                                        <p style={{ margin: 0, fontSize: "0.82rem", color: theme.colors.success }}>
+                                                          <strong>Marcou:</strong> {selectedOptIndex !== undefined ? q.options[selectedOptIndex]?.text || "Opção excluída" : "Não respondeu"} ✅
+                                                        </p>
+                                                      </div>
+                                                    );
+                                                  })}
+                                                </div>
+                                              </div>
+                                            )}
+
+                                            {openQuestions.length > 0 && (
+                                              <div>
+                                                <h6 style={{ margin: "0 0 8px 0", color: theme.colors.primary, fontSize: "0.86rem" }}>
+                                                  📝 Respostas Dissertativas (Correção Manual)
+                                                </h6>
+                                                <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                                                  {openQuestions.map(({ q, qIndex }) => {
+                                                    const answerText = r.answers![qIndex.toString()] as any;
+                                                    return (
+                                                      <div key={q.id} style={{ padding: "10px", background: "white", borderRadius: "8px", borderLeft: `4px solid ${theme.colors.primary}` }}>
+                                                        <p style={{ margin: "0 0 5px 0", fontWeight: "bold", fontSize: "0.86rem" }}>
+                                                          {qIndex + 1}. {q.text}
+                                                        </p>
+                                                        <div style={{ margin: "5px 0", padding: "8px", background: "#f5f5f5", borderRadius: "4px", fontSize: "0.82rem", color: "#333" }}>
+                                                          <strong>Resposta do Aluno:</strong>
+                                                          <br />
+                                                          {answerText || <span style={{ color: "#999", fontStyle: "italic" }}>Não respondeu</span>}
+                                                        </div>
+                                                        {q.expectedAnswer && (
+                                                          <div style={{ margin: "5px 0 0 0", padding: "8px", background: "#e8f5e9", borderRadius: "4px", fontSize: "0.82rem", color: "#2e7d32" }}>
+                                                            <strong>Gabarito Esperado:</strong>
+                                                            <br />
+                                                            {q.expectedAnswer}
                                                           </div>
-                                                          {q.expectedAnswer && (
-                                                            <div style={{ margin: "5px 0 0 0", padding: "8px", background: "#e8f5e9", borderRadius: "4px", fontSize: "0.85rem", color: "#2e7d32" }}>
-                                                              <strong>Gabarito Esperado:</strong><br/>
-                                                              {q.expectedAnswer}
-                                                            </div>
-                                                          )}
-                                                        </div>
-                                                      );
-                                                    })}
-                                                  </div>
+                                                        )}
+                                                      </div>
+                                                    );
+                                                  })}
                                                 </div>
-                                              )}
-                                              
-                                              {wrongQuestions.length === 0 && correctQuestions.length === 0 && openQuestions.length === 0 && (
-                                                <p style={{ fontSize: "0.9rem", color: "#666", fontStyle: "italic" }}>Nenhuma resposta registrada.</p>
-                                              )}
-                                            </div>
-                                          );
-                                        })()}
-                                      </td>
-                                    </tr>
+                                              </div>
+                                            )}
+
+                                            {wrongQuestions.length === 0 && correctQuestions.length === 0 && openQuestions.length === 0 && (
+                                              <p style={{ fontSize: "0.85rem", color: "#666", fontStyle: "italic", margin: 0 }}>
+                                                Nenhuma resposta registrada.
+                                              </p>
+                                            )}
+                                          </div>
+                                        );
+                                      })()}
+                                    </div>
                                   )}
-                                </Fragment>
+                                </div>
                               );
                             })}
-                          </tbody>
-                        </table>
-                      </div>
+                          </div>
+                        );
+                      })()
                     )}
                   </div>
                 )}
