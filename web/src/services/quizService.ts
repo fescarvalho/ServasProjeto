@@ -38,6 +38,15 @@ export const quizService = {
     return response.data;
   },
 
+  getQuizPoints: async (params: {
+    month?: number;
+    year?: number;
+    all?: boolean;
+  }): Promise<MonthlyQuizPointsEntry[]> => {
+    const response = await api.get("/quizzes/ranking-points", { params });
+    return response.data;
+  },
+
   startQuiz: async (id: string, responderName?: string): Promise<StartQuizResponse> => {
     const response = await api.post(`/quizzes/${id}/start`, { responderName });
     return response.data;

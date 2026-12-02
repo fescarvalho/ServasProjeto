@@ -5,7 +5,7 @@ import {
   getQuizConfigsMap,
   isQuizExpired,
   computeQuizEarnedPoints,
-  getMonthlyQuizPointsByUser,
+  getQuizPointsByUser,
 } from "../services/quizDeadline.service";
 
 const IN_PROGRESS_EXPIRY_GRACE_SECONDS = 15;
@@ -506,23 +506,41 @@ export async function getQuizResultForResponder(req: Request, res: Response): Pr
   }
 }
 
-// Retorna os pontos ganhos em quizzes por cada servo no mês selecionado (usado no RankingModal)
+// Retorna os pontos ganhos em quizzes por cada servo (mês específico, ano inteiro ou histórico completo)
 export async function getMonthlyQuizPointsController(req: Request, res: Response): Promise<void> {
   try {
-    const now = new Date();
-    const brNow = new Date(now.toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
-    const month = req.query.month !== undefined ? Number(req.query.month) : brNow.getMonth();
-    const year = req.query.year !== undefined ? Number(req.query.year) : brNow.getFullYear();
-
-    if (isNaN(month) || month < 0 || month > 11 || isNaN(year) || year < 2020 || year > 2100) {
-      res.status(400).json({ error: "Parâmetros de mês/ano inválidos." });
+    const allFlag = req.query.all === "true" || req.query.all === "1";
+    if (allFlag) {
+      const byUser = await getQuizPointsByUser({});
+      res.json(Object.values(byUser));
       return;
     }
 
-    const byUser = await getMonthlyQuizPointsByUser(year, month);
+    const now = new Date();
+    const brNow = new Date(now.toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
+    const year = req.query.year !== undefined ? Number(req.query.year) : brNow.getFullYear();
+    if (isNaN(year) || year < 2020 || year > 2100) {
+      res.status(400).json({ error: "Ano inválido." });
+      return;
+    }
+
+    const hasMonth = req.query.month !== undefined && req.query.month !== "";
+    if (hasMonth) {
+      const month = Number(req.query.month);
+      if (isNaN(month) || month < 0 || month > 11) {
+        res.status(400).json({ error: "Mês inválido." });
+        return;
+      }
+      const byUser = await getQuizPointsByUser({ year, monthZeroBased: month });
+      res.json(Object.values(byUser));
+      return;
+    }
+
+    // Sem month => acumulado anual inteiro daquele ano
+    const byUser = await getQuizPointsByUser({ year });
     res.json(Object.values(byUser));
   } catch (error) {
-    console.error("Erro ao buscar pontos de quizzes no mês:", error);
+    console.error("Erro ao buscar pontos de quizzes:", error);
     res.status(500).json({ error: "Erro interno ao calcular pontos de quizzes." });
   }
 }

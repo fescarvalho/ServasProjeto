@@ -421,42 +421,37 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                           : {}),
                       }}
                     >
-                      <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0, flex: 1 }}>
                         <div style={{ width: "24px", display: "flex", justifyContent: "center", flexShrink: 0 }}>{rankBadge}</div>
-                        <span
-                          style={{
-                            fontWeight: "700",
-                            color: "#333",
-                            fontSize: "0.9rem",
-                            textDecoration: canViewExtract && !isSharing ? "underline" : "none",
-                            textDecorationColor: "rgba(184, 146, 90, 0.45)",
-                            textUnderlineOffset: "3px",
-                          }}
-                        >
-                          {formatServoName(serva.name, serva.id)}
-                        </span>
-                        {isCurrentUser && !isSharing && (
-                          <span style={{ background: "#FEF3C7", color: "#92400E", border: "1px solid #FDE68A", padding: "1px 6px", borderRadius: "6px", fontSize: "0.65rem", fontWeight: 800 }}>
-                            Você
-                          </span>
-                        )}
-                        {Boolean(serva.quizPoints && serva.quizPoints > 0) && (
-                          <span
-                            title="Pontos ganhos em quizzes de reciclagem"
-                            style={{
-                              background: "#F3E8FF",
-                              color: "#6B21A8",
-                              border: "1px solid #D8B4FE",
-                              padding: "1px 6px",
-                              borderRadius: "6px",
-                              fontSize: "0.63rem",
-                              fontWeight: 800,
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            🎓 +{serva.quizPoints} quiz
-                          </span>
-                        )}
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                            <span
+                              style={{
+                                fontWeight: "700",
+                                color: "#333",
+                                fontSize: "0.9rem",
+                                textDecoration: canViewExtract && !isSharing ? "underline" : "none",
+                                textDecorationColor: "rgba(184, 146, 90, 0.45)",
+                                textUnderlineOffset: "3px",
+                              }}
+                            >
+                              {formatServoName(serva.name, serva.id)}
+                            </span>
+                            {isCurrentUser && !isSharing && (
+                              <span style={{ background: "#FEF3C7", color: "#92400E", border: "1px solid #FDE68A", padding: "1px 6px", borderRadius: "6px", fontSize: "0.65rem", fontWeight: 800 }}>
+                                Você
+                              </span>
+                            )}
+                          </div>
+                          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginTop: "2px", fontSize: "0.69rem", fontWeight: 700, color: "#785A3C" }}>
+                            <span>⛪ Presenças: {serva.massScore ?? (serva.score - (serva.quizPoints || 0))} pts</span>
+                            {Boolean(serva.quizPoints && serva.quizPoints > 0) && (
+                              <span style={{ color: "#6B21A8", fontWeight: 800 }}>
+                                • 🎓 Quiz: +{serva.quizPoints} pts
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </div>
                       <div style={{ background: scoreColor + "15", color: scoreColor, padding: "3px 10px", borderRadius: "12px", fontWeight: "800", fontSize: "0.9rem" }}>
                         {serva.score} <span style={{ fontSize: "0.6rem" }}>PTS</span>
@@ -555,13 +550,93 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
               </button>
             </div>
 
-            <div style={{ padding: "14px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "8px", background: "#FAF8F5" }}>
+            <div style={{ padding: "14px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "10px", background: "#FAF8F5" }}>
+              {/* RESUMO SEPARADO: PRESENÇAS vs QUIZ = TOTAL */}
+              {(() => {
+                const quizPts = selectedServa.quizPoints || 0;
+                const massPts = selectedServa.massScore ?? Math.max(0, selectedServa.score - quizPts);
+                return (
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr 1fr",
+                      gap: "6px",
+                    }}
+                  >
+                    <div
+                      style={{
+                        background: "#FFFFFF",
+                        border: "1px solid #E5DEC9",
+                        borderRadius: "10px",
+                        padding: "8px 6px",
+                        textAlign: "center",
+                      }}
+                    >
+                      <div style={{ fontSize: "0.64rem", fontWeight: 800, color: "#166534", textTransform: "uppercase" }}>
+                        ⛪ Presenças
+                      </div>
+                      <div style={{ fontSize: "0.96rem", fontWeight: 900, color: "#166534", marginTop: "2px" }}>
+                        {massPts} pts
+                      </div>
+                      <div style={{ fontSize: "0.63rem", color: "#785A3C", fontWeight: 600 }}>
+                        {selectedServaScales.length} {selectedServaScales.length === 1 ? "missa" : "missas"}
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        background: "#FAF5FF",
+                        border: "1px solid #D8B4FE",
+                        borderRadius: "10px",
+                        padding: "8px 6px",
+                        textAlign: "center",
+                      }}
+                    >
+                      <div style={{ fontSize: "0.64rem", fontWeight: 800, color: "#6B21A8", textTransform: "uppercase" }}>
+                        🎓 Quizzes
+                      </div>
+                      <div style={{ fontSize: "0.96rem", fontWeight: 900, color: "#6B21A8", marginTop: "2px" }}>
+                        +{quizPts} pts
+                      </div>
+                      <div style={{ fontSize: "0.63rem", color: "#6B21A8", fontWeight: 600 }}>
+                        {selectedServa.quizBonuses?.length || 0} {(selectedServa.quizBonuses?.length || 0) === 1 ? "quiz" : "quizzes"}
+                      </div>
+                    </div>
+
+                    <div
+                      style={{
+                        background: "#FEF3C7",
+                        border: "1px solid #FCD34D",
+                        borderRadius: "10px",
+                        padding: "8px 6px",
+                        textAlign: "center",
+                      }}
+                    >
+                      <div style={{ fontSize: "0.64rem", fontWeight: 800, color: "#92400E", textTransform: "uppercase" }}>
+                        🏆 Total
+                      </div>
+                      <div style={{ fontSize: "0.96rem", fontWeight: 900, color: "#4A3222", marginTop: "2px" }}>
+                        {selectedServa.score} pts
+                      </div>
+                      <div style={{ fontSize: "0.63rem", color: "#92400E", fontWeight: 700 }}>
+                        Ranking
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
               {selectedServaScales.length === 0 && (!selectedServa.quizBonuses || selectedServa.quizBonuses.length === 0) ? (
                 <div style={{ textAlign: "center", padding: "24px 10px", color: "#888", fontSize: "0.85rem" }}>
                   Nenhuma pontuação confirmada encontrada neste mês.
                 </div>
               ) : (
                 <>
+                  {selectedServa.quizBonuses && selectedServa.quizBonuses.length > 0 && (
+                    <div style={{ fontSize: "0.7rem", fontWeight: 800, color: "#6B21A8", textTransform: "uppercase", letterSpacing: "0.04em", marginTop: "2px" }}>
+                      🎓 Pontos de Quizzes ({selectedServa.quizPoints || 0} pts)
+                    </div>
+                  )}
                   {selectedServa.quizBonuses &&
                     selectedServa.quizBonuses.map((qb) => {
                       const qbDate = new Date(qb.completedAt).toLocaleDateString("pt-BR", {
@@ -611,6 +686,11 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                         </div>
                       );
                     })}
+                  {selectedServaScales.length > 0 && (
+                    <div style={{ fontSize: "0.7rem", fontWeight: 800, color: "#166534", textTransform: "uppercase", letterSpacing: "0.04em", marginTop: "4px" }}>
+                      ⛪ Pontos de Presenças nas Missas ({selectedServa.massScore ?? Math.max(0, selectedServa.score - (selectedServa.quizPoints || 0))} pts)
+                    </div>
+                  )}
                   {selectedServaScales.map(({ mass, signup, points }) => {
                     const brDate = new Date(mass.date).toLocaleDateString("pt-BR", {
                       timeZone: "America/Sao_Paulo",

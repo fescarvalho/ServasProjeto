@@ -17,6 +17,7 @@ export interface ServaRanking {
     id: string;
     name: string;
     score: number;
+    massScore?: number;
     countSpecial: number; // Semana, Dom 10h (2pts) ou Semana Santa (3pts)
     countNormal: number; // Outras (1pt)
     substitutions?: number;
@@ -65,15 +66,18 @@ export function calculateRanking(
                         id: signup.userId,
                         name: signup.user.name,
                         score: 0,
+                        massScore: 0,
                         countSpecial: 0,
                         countNormal: 0,
                         substitutions: 0,
                         yearlyPresences: 0,
                         absences: 0,
+                        quizPoints: 0,
                     };
                 }
 
                 stats[signup.userId].score += points;
+                stats[signup.userId].massScore = (stats[signup.userId].massScore || 0) + points;
 
                 if (signup.isSubstitution) {
                     stats[signup.userId].substitutions = (stats[signup.userId].substitutions || 0) + 1;
@@ -111,6 +115,7 @@ export function calculateRanking(
                     id: entry.userId,
                     name: entry.userName,
                     score: 0,
+                    massScore: 0,
                     countSpecial: 0,
                     countNormal: 0,
                     substitutions: 0,

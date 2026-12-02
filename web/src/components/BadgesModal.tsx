@@ -1,10 +1,11 @@
-import { useMemo } from "react";
+import { useMemo, useEffect, useState } from "react";
 import { X, Shield, Award, Crown, Flame, Sparkles, Lock, CheckCircle2, Medal } from "lucide-react";
 import { Mass } from "../types/types";
 import { theme } from "../theme/theme";
 import { getMassPoints } from "../utils/ranking.utils";
 import { formatRole, getUserGender } from "../constants/roles";
 import { formatServoName } from "../utils/format.utils";
+import { quizService } from "../services/quizService";
 
 interface BadgesModalProps {
   masses: Mass[];
@@ -24,6 +25,23 @@ interface AchievementItem {
 }
 
 export function BadgesModal({ masses, userId, userName, onClose }: BadgesModalProps) {
+  const [myQuizPoints, setMyQuizPoints] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    quizService
+      .getQuizPoints({ all: true })
+      .then((list) => {
+        if (!active || !Array.isArray(list)) return;
+        const found = list.find((e) => e.userId === userId);
+        setMyQuizPoints(found ? found.totalPoints : 0);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [userId]);
+
   const journey = useMemo(() => {
     const now = new Date();
     const mySignups: {
@@ -342,8 +360,17 @@ export function BadgesModal({ masses, userId, userName, onClose }: BadgesModalPr
             <div style={{ fontSize: "1.18rem", fontWeight: 900, color: "#4A3222", marginTop: "2px" }}>
               {journey.levelTitle}
             </div>
-            <div style={{ fontSize: "0.78rem", color: "#785A3C", marginTop: "4px", marginBottom: "10px" }}>
-              Função mais servida: <strong>{journey.favoriteRoleLabel}</strong> ({journey.totalScore} pts acumulados)
+            <div style={{ fontSize: "0.78rem", color: "#785A3C", marginTop: "4px", marginBottom: "10px", lineHeight: 1.45 }}>
+              <div>
+                Função mais servida: <strong>{journey.favoriteRoleLabel}</strong>
+              </div>
+              <div style={{ marginTop: "3px", fontSize: "0.75rem" }}>
+                Total: <strong>{journey.totalScore + myQuizPoints} pts</strong>{" "}
+                <span>
+                  (⛪ {journey.totalScore} presenças
+                  {myQuizPoints > 0 ? ` + 🎓 ${myQuizPoints} quiz` : ""})
+                </span>
+              </div>
             </div>
 
             <div

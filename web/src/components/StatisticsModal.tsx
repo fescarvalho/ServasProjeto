@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Mass } from "../types/types";
 import {
   X,
@@ -15,6 +15,7 @@ import {
 import { getMassPoints } from "../utils/ranking.utils";
 import { formatRole } from "../constants/roles";
 import { formatServoName, registerUsersFromMasses, getRoleWeight } from "../utils/format.utils";
+import { quizService, MonthlyQuizBonusItem, MonthlyQuizPointsEntry } from "../services/quizService";
 import { theme } from "../theme/theme";
 
 interface StatisticsModalProps {
@@ -34,6 +35,9 @@ interface ServoStatItem {
   futureScales: number;
   specialPresences: number;
   substitutions: number;
+  massScore: number;
+  quizPoints: number;
+  quizBonuses: MonthlyQuizBonusItem[];
   score: number;
   roles: Record<string, number>;
   scheduledRoles: Record<string, number>;
@@ -65,6 +69,26 @@ export function StatisticsModal({ masses, onClose }: StatisticsModalProps) {
   const [selectedYear, setSelectedYear] = useState(nowBr.getFullYear());
   const [sortMode, setSortMode] = useState<SortMode>("RANKING");
   const [expandedUserId, setExpandedUserId] = useState<string | null>(null);
+  const [quizPointsList, setQuizPointsList] = useState<MonthlyQuizPointsEntry[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const params =
+      periodMode === "MONTH"
+        ? { year: selectedYear, month: selectedMonth }
+        : { year: selectedYear };
+    quizService
+      .getQuizPoints(params)
+      .then((res) => {
+        if (active && Array.isArray(res)) setQuizPointsList(res);
+      })
+      .catch(() => {
+        if (active) setQuizPointsList([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [periodMode, selectedMonth, selectedYear]);
 
   const availableYears = useMemo(() => {
     const yrs = new Set<number>([2025, 2026, nowBr.getFullYear()]);
@@ -125,6 +149,9 @@ export function StatisticsModal({ masses, onClose }: StatisticsModalProps) {
             futureScales: 0,
             specialPresences: 0,
             substitutions: 0,
+            massScore: 0,
+            quizPoints: 0,
+            quizBonuses: [],
             score: 0,
             roles: {},
             scheduledRoles: {},
@@ -135,6 +162,7 @@ export function StatisticsModal({ masses, onClose }: StatisticsModalProps) {
 
         if (signup.present) {
           data[uid].presencas += 1;
+          data[uid].massScore += points;
           data[uid].score += points;
           totalPresencesAll += 1;
           if (points >= 2) {
@@ -157,6 +185,32 @@ export function StatisticsModal({ masses, onClose }: StatisticsModalProps) {
           }
         }
       });
+    });
+
+    // Soma pontos de quizzes de reciclagem acertados no período (mensal ou anual)
+    quizPointsList.forEach((entry) => {
+      if (!entry || entry.totalPoints <= 0) return;
+      if (!data[entry.userId]) {
+        data[entry.userId] = {
+          userId: entry.userId,
+          name: formatServoName(entry.userName, entry.userId),
+          presencas: 0,
+          faltas: 0,
+          escalas: 0,
+          futureScales: 0,
+          specialPresences: 0,
+          substitutions: 0,
+          massScore: 0,
+          quizPoints: 0,
+          quizBonuses: [],
+          score: 0,
+          roles: {},
+          scheduledRoles: {},
+        };
+      }
+      data[entry.userId].quizPoints += entry.totalPoints;
+      data[entry.userId].score += entry.totalPoints;
+      data[entry.userId].quizBonuses = entry.items || [];
     });
 
     const list = Object.values(data);
@@ -185,12 +239,12 @@ export function StatisticsModal({ masses, onClose }: StatisticsModalProps) {
         topBySubstitutions,
       },
     };
-  }, [masses, periodMode, selectedMonth, selectedYear]);
+  }, [masses, periodMode, selectedMonth, selectedYear, quizPointsList]);
 
   // Ranking oficial seguindo a escada de mérito: 1º Pontos, 2º Escalas totais, 3º Substituições, 4º Escalas 2+ pts, 5º Menos faltas
   const officialRanked = useMemo(() => {
     return [...stats]
-      .filter((s) => s.presencas > 0)
+      .filter((s) => s.score > 0)
       .sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score;
         if (b.presencas !== a.presencas) return b.presencas - a.presencas;
@@ -278,9 +332,10 @@ export function StatisticsModal({ masses, onClose }: StatisticsModalProps) {
         `${idx + 1}º`,
         s.name,
         String(s.presencas),
-        String(s.specialPresences),
         String(s.faltas),
         pct,
+        `${s.massScore} pts`,
+        s.quizPoints > 0 ? `+${s.quizPoints} pts` : "0",
         `${s.score} pts`,
         rolesStr || "-",
       ];
@@ -288,17 +343,18 @@ export function StatisticsModal({ masses, onClose }: StatisticsModalProps) {
 
     autoTable(doc, {
       startY: 37,
-      head: [["#", "Servo(a)", "Pres.", "2+ pts", "Faltas", "%", "Pontos", "Funções Exercidas"]],
-      body: rows.length > 0 ? rows : [["-", "Sem registros no período", "0", "0", "0", "-", "0", "-"]],
-      headStyles: { fillColor: [74, 50, 34], fontSize: 8.5 },
-      styles: { fontSize: 8, cellPadding: 3 },
+      head: [["#", "Servo(a)", "Pres.", "Faltas", "%", "Pts Missa", "Pts Quiz", "Total", "Funções Exercidas"]],
+      body: rows.length > 0 ? rows : [["-", "Sem registros no período", "0", "0", "-", "0", "0", "0", "-"]],
+      headStyles: { fillColor: [74, 50, 34], fontSize: 8 },
+      styles: { fontSize: 7.8, cellPadding: 2.8 },
       columnStyles: {
-        0: { cellWidth: 10, halign: "center" },
-        2: { cellWidth: 14, halign: "center" },
-        3: { cellWidth: 14, halign: "center" },
-        4: { cellWidth: 14, halign: "center" },
-        5: { cellWidth: 14, halign: "center" },
-        6: { cellWidth: 18, halign: "right" },
+        0: { cellWidth: 9, halign: "center" },
+        2: { cellWidth: 12, halign: "center" },
+        3: { cellWidth: 12, halign: "center" },
+        4: { cellWidth: 12, halign: "center" },
+        5: { cellWidth: 16, halign: "right" },
+        6: { cellWidth: 15, halign: "right" },
+        7: { cellWidth: 16, halign: "right", fontStyle: "bold" },
       },
     });
 
@@ -731,8 +787,17 @@ export function StatisticsModal({ masses, onClose }: StatisticsModalProps) {
                         >
                           {item.name}
                         </div>
-                        <div style={{ fontSize: "0.72rem", color: "#785A3C", marginTop: "2px" }}>
-                          {item.presencas} escalas servidas • {item.specialPresences} de 2+ pts • {item.faltas} faltas
+                        <div style={{ fontSize: "0.72rem", color: "#785A3C", marginTop: "3px", fontWeight: 700 }}>
+                          ⛪ {item.massScore} pts presenças
+                          {item.quizPoints > 0 && (
+                            <span style={{ color: "#6B21A8", fontWeight: 800 }}>
+                              {" "}
+                              + 🎓 {item.quizPoints} pts quiz
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: "0.7rem", color: "#8C7360", marginTop: "2px" }}>
+                          {item.presencas} escalas servidas • {item.faltas} faltas
                         </div>
                       </div>
                     );
@@ -975,10 +1040,12 @@ function ServoRankingRow({
               }}
             >
               <span style={{ color: "#166534" }}>
-                ✓ {item.presencas} {item.presencas === 1 ? "presença" : "presenças"}
+                ✓ {item.presencas} {item.presencas === 1 ? "presença" : "presenças"} ({item.massScore} pts)
               </span>
-              {item.specialPresences > 0 && (
-                <span style={{ color: "#92400E" }}>• ★ {item.specialPresences} (2+ pts)</span>
+              {item.quizPoints > 0 && (
+                <span style={{ color: "#6B21A8", fontWeight: 800 }}>
+                  • 🎓 +{item.quizPoints} pts quiz
+                </span>
               )}
               {item.faltas > 0 && (
                 <span style={{ color: "#DC2626" }}>
@@ -1045,6 +1112,89 @@ function ServoRankingRow({
               gap: "10px",
             }}
           >
+            {/* COMPOSIÇÃO SEPARADA DA PONTUAÇÃO: PRESENÇAS vs QUIZ = TOTAL */}
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(3, 1fr)",
+                gap: "6px",
+              }}
+            >
+              <div
+                style={{
+                  background: "#FFFFFF",
+                  border: "1px solid #E5DEC9",
+                  borderRadius: "9px",
+                  padding: "7px 8px",
+                  textAlign: "center",
+                }}
+              >
+                <div style={{ fontSize: "0.64rem", fontWeight: 800, color: "#166534", textTransform: "uppercase" }}>
+                  ⛪ Presenças
+                </div>
+                <div style={{ fontSize: "0.88rem", fontWeight: 900, color: "#166534", marginTop: "2px" }}>
+                  {item.massScore} pts
+                </div>
+              </div>
+
+              <div
+                style={{
+                  background: "#FAF5FF",
+                  border: "1px solid #D8B4FE",
+                  borderRadius: "9px",
+                  padding: "7px 8px",
+                  textAlign: "center",
+                }}
+              >
+                <div style={{ fontSize: "0.64rem", fontWeight: 800, color: "#6B21A8", textTransform: "uppercase" }}>
+                  🎓 Quizzes
+                </div>
+                <div style={{ fontSize: "0.88rem", fontWeight: 900, color: "#6B21A8", marginTop: "2px" }}>
+                  +{item.quizPoints} pts
+                </div>
+              </div>
+
+              <div
+                style={{
+                  background: "#FEF3C7",
+                  border: "1px solid #FCD34D",
+                  borderRadius: "9px",
+                  padding: "7px 8px",
+                  textAlign: "center",
+                }}
+              >
+                <div style={{ fontSize: "0.64rem", fontWeight: 800, color: "#92400E", textTransform: "uppercase" }}>
+                  🏆 Total
+                </div>
+                <div style={{ fontSize: "0.88rem", fontWeight: 900, color: "#4A3222", marginTop: "2px" }}>
+                  {item.score} pts
+                </div>
+              </div>
+            </div>
+
+            {item.quizBonuses && item.quizBonuses.length > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center" }}>
+                <span style={{ fontSize: "0.7rem", fontWeight: 800, color: "#6B21A8" }}>
+                  🎓 Quizzes acertados:
+                </span>
+                {item.quizBonuses.map((qb) => (
+                  <span
+                    key={qb.quizId}
+                    style={{
+                      background: "#F3E8FF",
+                      border: "1px solid #D8B4FE",
+                      color: "#581C87",
+                      borderRadius: "8px",
+                      padding: "2px 8px",
+                      fontSize: "0.7rem",
+                      fontWeight: 700,
+                    }}
+                  >
+                    {qb.title} (+{qb.points} {qb.points === 1 ? "pt" : "pts"})
+                  </span>
+                ))}
+              </div>
+            )}
             <div
               style={{
                 display: "flex",

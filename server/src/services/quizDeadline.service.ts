@@ -213,13 +213,16 @@ export async function removeQuizConfig(quizId: string): Promise<void> {
 export const removeQuizDeadline = removeQuizConfig;
 
 /**
- * Calcula os pontos de quizzes acertados por cada servo em um mês (year, monthZeroBased 0..11 no fuso America/Sao_Paulo).
+ * Calcula os pontos de quizzes acertados por cada servo.
+ * - Se year e monthZeroBased forem informados: filtra pelo mês específico.
+ * - Se apenas year for informado: soma o acumulado anual inteiro daquele ano.
+ * - Se nenhum for informado: soma todo o histórico acumulado.
  * Ignora tentativas ainda em andamento, admins, inativos e contas de teste/formação.
  */
-export async function getMonthlyQuizPointsByUser(
-  year: number,
-  monthZeroBased: number
-): Promise<Record<string, MonthlyQuizPointsEntry>> {
+export async function getQuizPointsByUser(opts: {
+  year?: number;
+  monthZeroBased?: number;
+}): Promise<Record<string, MonthlyQuizPointsEntry>> {
   const configs = await getQuizConfigsMap();
   const scoringQuizIds = Object.entries(configs)
     .filter(([, cfg]) => cfg.pointsValue > 0)
@@ -229,14 +232,24 @@ export async function getMonthlyQuizPointsByUser(
     return {};
   }
 
-  const monthStart = new Date(Date.UTC(year, monthZeroBased, 1, 0, 0, 0) - 48 * 3600 * 1000);
-  const monthEnd = new Date(Date.UTC(year, monthZeroBased + 1, 1, 0, 0, 0) + 48 * 3600 * 1000);
+  const whereClause: any = {
+    quizId: { in: scoringQuizIds },
+  };
+
+  if (opts.year !== undefined) {
+    if (opts.monthZeroBased !== undefined) {
+      const monthStart = new Date(Date.UTC(opts.year, opts.monthZeroBased, 1, 0, 0, 0) - 48 * 3600 * 1000);
+      const monthEnd = new Date(Date.UTC(opts.year, opts.monthZeroBased + 1, 1, 0, 0, 0) + 48 * 3600 * 1000);
+      whereClause.createdAt = { gte: monthStart, lte: monthEnd };
+    } else {
+      const yearStart = new Date(Date.UTC(opts.year, 0, 1, 0, 0, 0) - 48 * 3600 * 1000);
+      const yearEnd = new Date(Date.UTC(opts.year + 1, 0, 1, 0, 0, 0) + 48 * 3600 * 1000);
+      whereClause.createdAt = { gte: yearStart, lte: yearEnd };
+    }
+  }
 
   const results = await prisma.quizResult.findMany({
-    where: {
-      quizId: { in: scoringQuizIds },
-      createdAt: { gte: monthStart, lte: monthEnd },
-    },
+    where: whereClause,
     include: {
       quiz: {
         select: { id: true, title: true, questions: true },
@@ -266,7 +279,11 @@ export async function getMonthlyQuizPointsByUser(
 
     const completedDate = meta?.finishedAt ? new Date(meta.finishedAt) : r.createdAt;
     const brDate = new Date(completedDate.toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
-    if (brDate.getFullYear() !== year || brDate.getMonth() !== monthZeroBased) {
+
+    if (opts.year !== undefined && brDate.getFullYear() !== opts.year) {
+      continue;
+    }
+    if (opts.monthZeroBased !== undefined && brDate.getMonth() !== opts.monthZeroBased) {
       continue;
     }
 
@@ -283,7 +300,6 @@ export async function getMonthlyQuizPointsByUser(
       };
     }
 
-    // Garante no máximo 1 bonificação por quiz por usuário
     if (byUser[u.id].items.some((it) => it.quizId === r.quizId)) continue;
 
     byUser[u.id].totalPoints += pts;
@@ -296,4 +312,11 @@ export async function getMonthlyQuizPointsByUser(
   }
 
   return byUser;
+}
+
+export async function getMonthlyQuizPointsByUser(
+  year: number,
+  monthZeroBased: number
+): Promise<Record<string, MonthlyQuizPointsEntry>> {
+  return getQuizPointsByUser({ year, monthZeroBased });
 }
