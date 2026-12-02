@@ -76,7 +76,7 @@ router.get("/logs", authMiddleware, async (req, res) => {
                 },
             },
             orderBy: { timestamp: "desc" },
-            take: 100,
+            take: 400,
             include: {
                 user: {
                     select: { name: true },
@@ -84,8 +84,21 @@ router.get("/logs", authMiddleware, async (req, res) => {
             },
         });
 
+        // Remove acessos repetidos do mesmo servo dentro de 30 minutos (mantém o mais antigo de cada janela)
+        const DEDUP_WINDOW_MS = 30 * 60 * 1000;
+        const keptAsc: typeof logs = [];
+        const lastKeptByUser = new Map<string, number>();
+        for (const log of [...logs].reverse()) {
+            const ts = log.timestamp.getTime();
+            const last = lastKeptByUser.get(log.userId);
+            if (last !== undefined && ts - last < DEDUP_WINDOW_MS) continue;
+            lastKeptByUser.set(log.userId, ts);
+            keptAsc.push(log);
+        }
+        const dedupedLogs = keptAsc.reverse().slice(0, 100);
+
         res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-        return success(res, logs);
+        return success(res, dedupedLogs);
     } catch (error) {
         console.error("Error fetching login logs:", error);
         return res.status(500).json({ error: "Internal server error" });

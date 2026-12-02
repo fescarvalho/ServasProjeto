@@ -12,6 +12,7 @@ const IGNORED_LOG_EMAILS = new Set([
     "formacao2026@servos.com",
 ]);
 const lastAccessLoggedByUser = new Map<string, number>();
+const inFlightAccessByUser = new Map<string, Promise<boolean>>();
 
 /**
  * Registra o acesso de um(a) servo(a) ativo(a), inclusive quando abre o app já logado(a) (PWA/sessão salva),
@@ -39,29 +40,52 @@ export async function recordUserAccess(
         return false;
     }
 
-    try {
-        const wasInactivated = await checkAndAutoInactivateUser(userId, role, email, undefined, name);
-        if (wasInactivated) {
-            return true;
-        }
-
-        const latest = await prisma.loginLog.findFirst({
-            where: { userId },
-            orderBy: { timestamp: "desc" },
-            select: { timestamp: true },
-        });
-
-        if (latest && now - latest.timestamp.getTime() < ACCESS_LOG_COOLDOWN_MS) {
-            lastAccessLoggedByUser.set(userId, latest.timestamp.getTime());
-            return false;
-        }
-
-        await prisma.loginLog.create({ data: { userId } });
-        lastAccessLoggedByUser.set(userId, now);
-    } catch (logError: any) {
-        console.error("[LoginLog] Falha ao registrar acesso:", logError?.message);
+    // Várias requisições simultâneas ao abrir o app reaproveitam a mesma verificação (evita logs repetidos)
+    const inFlight = inFlightAccessByUser.get(userId);
+    if (inFlight) {
+        return inFlight;
     }
-    return false;
+
+    const task = (async (): Promise<boolean> => {
+        try {
+            const wasInactivated = await checkAndAutoInactivateUser(userId, role, email, undefined, name);
+            if (wasInactivated) {
+                return true;
+            }
+
+            // Trava por usuário no PostgreSQL: serializa entre instâncias serverless e impede duplicatas
+            const createdAt = await prisma.$transaction(async (tx) => {
+                await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"loginlog:" + userId}))`;
+
+                const latest = await tx.loginLog.findFirst({
+                    where: { userId },
+                    orderBy: { timestamp: "desc" },
+                    select: { timestamp: true },
+                });
+
+                if (latest && Date.now() - latest.timestamp.getTime() < ACCESS_LOG_COOLDOWN_MS) {
+                    return latest.timestamp.getTime();
+                }
+
+                const created = await tx.loginLog.create({ data: { userId } });
+                return created.timestamp.getTime();
+            });
+
+            lastAccessLoggedByUser.set(userId, createdAt);
+        } catch (logError: any) {
+            console.error("[LoginLog] Falha ao registrar acesso:", logError?.message);
+            // Evita nova tentativa imediata em rajada caso o banco esteja oscilando
+            lastAccessLoggedByUser.set(userId, Date.now() - ACCESS_LOG_COOLDOWN_MS + 60 * 1000);
+        }
+        return false;
+    })();
+
+    inFlightAccessByUser.set(userId, task);
+    try {
+        return await task;
+    } finally {
+        inFlightAccessByUser.delete(userId);
+    }
 }
 
 interface LoginData {
