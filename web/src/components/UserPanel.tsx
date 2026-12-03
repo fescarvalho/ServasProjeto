@@ -76,6 +76,7 @@ import { CountdownTimer } from "./CountdownTimer";
 import { ToastContainer, ConfirmModal, useToast } from "./Toast";
 import { theme } from "../theme/theme";
 import { calculateRanking, getMassPoints } from "../utils/ranking.utils";
+import { resolveLiturgicalColorInfo, getSacristyRoleTip } from "../utils/liturgyGuide.utils";
 import "./css/UserPanel.css"; // CSS Importado aqui
 
 // Lazy loading de abas secundárias e modais pesados (ex: html2canvas no RankingModal)
@@ -84,6 +85,7 @@ const RankingModal = lazy(() => import("./RankingModal").then((m) => ({ default:
 const BadgesModal = lazy(() => import("./BadgesModal").then((m) => ({ default: m.BadgesModal })));
 const WinnerModal = lazy(() => import("./WinnerModal").then((m) => ({ default: m.WinnerModal })));
 const TeamPhotosModal = lazy(() => import("./TeamPhotosModal").then((m) => ({ default: m.TeamPhotosModal })));
+const YearReviewModal = lazy(() => import("./YearReviewModal").then((m) => ({ default: m.YearReviewModal })));
 const Prayers = lazy(() => import("./Prayers").then((m) => ({ default: m.Prayers })));
 
 interface UserPanelProps {
@@ -101,6 +103,8 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
   const [showBadges, setShowBadges] = useState(false);
   const [showRanking, setShowRanking] = useState(false);
   const [showTeamPhotos, setShowTeamPhotos] = useState(false);
+  const [showYearReview, setShowYearReview] = useState(false);
+  const [nextLiturgyApiColor, setNextLiturgyApiColor] = useState<string | null>(null);
   const [pendingQuizCount, setPendingQuizCount] = useState(0);
   const [totalQuizCount, setTotalQuizCount] = useState(0);
   const [showUnavailabilityModal, setShowUnavailabilityModal] = useState(false);
@@ -1109,6 +1113,158 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
     return upcoming[0] || null;
   }, [masses, user.id]);
 
+  // Busca cor litúrgica exata da API para a próxima escala (com cache por data e fallback local instantâneo)
+  useEffect(() => {
+    if (!nextUpcomingScale?.mass?.date) {
+      setNextLiturgyApiColor(null);
+      return;
+    }
+    const dateKey = new Date(nextUpcomingScale.mass.date).toLocaleDateString("en-CA", {
+      timeZone: "America/Sao_Paulo",
+    });
+    const cacheKey = `servas_liturgy_cor_${dateKey}`;
+    try {
+      const cached = sessionStorage.getItem(cacheKey);
+      if (cached) {
+        setNextLiturgyApiColor(cached);
+        return;
+      }
+    } catch {
+      // ignore
+    }
+    let active = true;
+    api
+      .get("/liturgy", { params: { date: dateKey } })
+      .then((res) => {
+        const cor = typeof res.data?.cor === "string" ? res.data.cor : null;
+        if (active && cor) {
+          setNextLiturgyApiColor(cor);
+          try {
+            sessionStorage.setItem(cacheKey, cor);
+          } catch {
+            // ignore
+          }
+        }
+      })
+      .catch(() => { });
+    return () => {
+      active = false;
+    };
+  }, [nextUpcomingScale?.mass?.date]);
+
+  // Missas que precisam de apoio urgente nas próximas 36 horas (substituições abertas ou vagas ociosas)
+  const urgentSupportItems = useMemo(() => {
+    const nowMs = Date.now();
+    if (mySuspension?.until && new Date(mySuspension.until).getTime() > nowMs) {
+      return [];
+    }
+
+    type UrgentItem =
+      | {
+        kind: "SWAP";
+        key: string;
+        swapId: string;
+        mass: Mass;
+        requesterName: string;
+        roleLabel: string;
+        hoursUntil: number;
+      }
+      | {
+        kind: "OPEN_SLOT";
+        key: string;
+        mass: Mass;
+        slotsLeft: number;
+        hoursUntil: number;
+      };
+
+    const items: UrgentItem[] = [];
+    const massById = new Map<string, Mass>();
+    for (const m of masses) massById.set(m.id, m);
+
+    const coveredMassIds = new Set<string>();
+
+    // 1. Pedidos de substituição de colegas nas próximas 36h
+    for (const sr of swapRequests) {
+      if (sr.status !== "PENDING" || sr.requesterId === user.id) continue;
+      const fullMass = massById.get(sr.signup.mass.id);
+      const massDateStr = fullMass?.date || sr.signup.mass.date;
+      const hoursUntil = (new Date(massDateStr).getTime() - nowMs) / (1000 * 60 * 60);
+      if (hoursUntil <= 0 || hoursUntil > 36) continue;
+      if (fullMass?.signups?.some((s) => s.userId === user.id)) continue;
+
+      const targetMass: Mass =
+        fullMass ||
+        ({
+          id: sr.signup.mass.id,
+          date: sr.signup.mass.date,
+          name: sr.signup.mass.name,
+          maxServers: 4,
+          open: true,
+          published: true,
+          signups: [],
+        } as Mass);
+
+      coveredMassIds.add(targetMass.id);
+      items.push({
+        kind: "SWAP",
+        key: `swap-${sr.id}`,
+        swapId: sr.id,
+        mass: targetMass,
+        requesterName: formatServoName(sr.requester?.name, sr.requesterId),
+        roleLabel: sr.signup.role
+          ? formatRole(sr.signup.role, getUserGender(user.id, user.name))
+          : "Servo(a)",
+        hoursUntil,
+      });
+    }
+
+    // 2. Missas abertas com vagas vazias nas próximas 36h
+    const myGender = getUserGender(user.id, user.name);
+    for (const m of masses) {
+      if (coveredMassIds.has(m.id)) continue;
+      if (m.name?.includes("Ajuste de Pontos")) continue;
+      if (m.open === false || checkStatus(m.date, m.deadline)) continue;
+
+      const hoursUntil = (new Date(m.date).getTime() - nowMs) / (1000 * 60 * 60);
+      if (hoursUntil <= 0 || hoursUntil > 36) continue;
+      if (m.signups?.some((s) => s.userId === user.id)) continue;
+
+      const confirmed = (m.signups || []).filter((s) => (s as any).status !== "RESERVA");
+      const slotsLeft = m.maxServers - confirmed.length;
+      if (slotsLeft <= 0) continue;
+
+      const hasConfirmedMale = confirmed.some(
+        (s) => getUserGender(s.userId, s.user?.name) === "M"
+      );
+      const isSolemnityMaleReserved =
+        Boolean(m.isSolemnity) &&
+        m.maxServers >= 3 &&
+        slotsLeft === 1 &&
+        hoursUntil > 24 &&
+        !hasConfirmedMale &&
+        myGender !== "M";
+      if (isSolemnityMaleReserved) continue;
+
+      const isFirstMaleForSolemnity =
+        Boolean(m.isSolemnity) && m.maxServers >= 3 && myGender === "M" && !hasConfirmedMale;
+      if (getMassLimitBlockLabel(m, slotsLeft, isFirstMaleForSolemnity) !== null) {
+        continue;
+      }
+
+      items.push({
+        kind: "OPEN_SLOT",
+        key: `slot-${m.id}`,
+        mass: m,
+        slotsLeft,
+        hoursUntil,
+      });
+    }
+
+    items.sort((a, b) => a.hoursUntil - b.hoursUntil);
+    return items.slice(0, 3);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [masses, swapRequests, user.id, user.name, mySuspension, scaleRules, myQuotaUsage]);
+
   return (
     <div
       className="user-panel-container"
@@ -1159,6 +1315,14 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
             masses={masses}
             currentUserId={user.id}
             onClose={() => setShowTeamPhotos(false)}
+          />
+        )}
+        {showYearReview && (
+          <YearReviewModal
+            masses={masses}
+            userId={user.id}
+            userName={user.name}
+            onClose={() => setShowYearReview(false)}
           />
         )}
       </Suspense>
@@ -1684,6 +1848,55 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
             )}
           </button>
         </div>
+
+        {/* BOTÃO ESPECIAL DE FIM DE ANO: RETROSPECTIVA NO ALTAR */}
+        <button
+          type="button"
+          onClick={() => setShowYearReview(true)}
+          style={{
+            width: "100%",
+            marginTop: "8px",
+            background: "linear-gradient(135deg, #4A3222 0%, #6A4932 55%, #3B2618 100%)",
+            border: "1.5px solid #C8A46B",
+            borderRadius: "12px",
+            padding: "9px 12px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "10px",
+            cursor: "pointer",
+            color: "#FDFBF7",
+            boxShadow: "0 4px 12px rgba(74, 50, 34, 0.16)",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "9px", minWidth: 0 }}>
+            <div
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: "8px",
+                background: "rgba(230, 199, 134, 0.2)",
+                border: "1px solid rgba(230, 199, 134, 0.45)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: "#F3D99B",
+                flexShrink: 0,
+              }}
+            >
+              <Sparkles size={16} />
+            </div>
+            <div style={{ textAlign: "left", minWidth: 0 }}>
+              <div style={{ fontSize: "0.8rem", fontWeight: 900, color: "#FFF8EB", lineHeight: 1.15 }}>
+                ✨ Meu {new Date().getFullYear()} no Altar — Retrospectiva
+              </div>
+              <div style={{ fontSize: "0.67rem", color: "#E8D5B5", fontWeight: 600 }}>
+                Veja seu resumo anual e compartilhe seu card
+              </div>
+            </div>
+          </div>
+          <ArrowRight size={16} color="#F3D99B" style={{ flexShrink: 0 }} />
+        </button>
       </div>
 
       {/* FAIXA DE MODO OFFLINE / FOTOS PENDENTES */}
@@ -1741,8 +1954,15 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
       )}
 
 
-      {/* BANNER DE PREMIAÇÃO DO MÊS (BALÃO PENDENTE OU PRÊMIO AGUARDANDO ENTREGA) */}
-      {pendingPrize?.eligible && (!pendingPrize.alreadyClaimed || (pendingPrize.claim && !pendingPrize.claim.delivered)) && (
+      {/* BANNER DE PREMIAÇÃO DO MÊS (BALÃO PENDENTE OU PRÊMIO NAS PRIMEIRAS 48H) */}
+      {pendingPrize?.eligible &&
+        (!pendingPrize.alreadyClaimed ||
+          Boolean(
+            pendingPrize.claim &&
+              !pendingPrize.claim.delivered &&
+              (!pendingPrize.claim.claimedAt ||
+                Date.now() - new Date(pendingPrize.claim.claimedAt).getTime() <= 48 * 60 * 60 * 1000)
+          )) && (
         <div
           className="no-print"
           onClick={() => setShowWinnerModal(true)}
@@ -1841,9 +2061,22 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
       )}
 
       {/* AVISOS */}
-      {notices.length > 0 && (
+      {(() => {
+        const visibleNotices = notices.filter((n) => {
+          const isChampionNotice =
+            n.text?.includes("Destaque do mês") ||
+            n.text?.includes("Serva Campeã") ||
+            n.text?.includes("Campeão do mês");
+          if (isChampionNotice && n.createdAt) {
+            const ageMs = Date.now() - new Date(n.createdAt).getTime();
+            if (!isNaN(ageMs) && ageMs > 48 * 60 * 60 * 1000) return false;
+          }
+          return true;
+        });
+        if (visibleNotices.length === 0) return null;
+        return (
         <div className="no-print" style={{ margin: "15px 15px 5px 15px", display: "flex", flexDirection: "column", gap: "10px" }}>
-          {notices.map((notice) => {
+          {visibleNotices.map((notice) => {
             const isBirthday = notice.id === "birthday-notice-auto" || Boolean(notice.isBirthday);
 
             if (isBirthday) {
@@ -1993,12 +2226,148 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
             );
           })}
         </div>
-      )}
+        );
+      })()}
 
       {/* CONTEÚDO PRINCIPAL */}
       <div style={{ flex: 1, width: "100%", boxSizing: "border-box" }}>
         {activeTab === "inscricoes" ? (
           <div>
+            {/* BANNER DE APOIO URGENTE (PRÓXIMAS 36 HORAS: VAGAS VAZIAS OU SUBSTITUIÇÃO) */}
+            {urgentSupportItems.length > 0 && (
+              <div
+                className="no-print"
+                style={{
+                  margin: "12px 16px 4px 16px",
+                  padding: "12px 14px",
+                  borderRadius: "14px",
+                  background: "linear-gradient(135deg, #FFF7ED 0%, #FEF2F2 100%)",
+                  border: "1.5px solid #FDBA74",
+                  boxShadow: "0 4px 12px rgba(180, 83, 9, 0.08)",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "8px",
+                }}
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "8px",
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: "0.7rem",
+                      fontWeight: 900,
+                      textTransform: "uppercase",
+                      letterSpacing: "0.06em",
+                      color: "#9A3412",
+                    }}
+                  >
+                    🚨 Missa Precisando de Apoio ({urgentSupportItems.length})
+                  </span>
+                  <span style={{ fontSize: "0.67rem", fontWeight: 700, color: "#B45309" }}>
+                    Próximas horas
+                  </span>
+                </div>
+
+                <div style={{ display: "flex", flexDirection: "column", gap: "7px" }}>
+                  {urgentSupportItems.map((item) => {
+                    const d = new Date(item.mass.date);
+                    const dStr = d.toLocaleDateString("pt-BR", {
+                      timeZone: "America/Sao_Paulo",
+                      weekday: "short",
+                      day: "2-digit",
+                      month: "2-digit",
+                    });
+                    const tStr = d.toLocaleTimeString("pt-BR", {
+                      timeZone: "America/Sao_Paulo",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    });
+                    const loc = item.mass.local || "Santuário";
+
+                    return (
+                      <div
+                        key={item.key}
+                        style={{
+                          background: "#FFFFFF",
+                          border: "1px solid #FED7AA",
+                          borderRadius: "10px",
+                          padding: "9px 11px",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "10px",
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div
+                            style={{
+                              fontSize: "0.82rem",
+                              fontWeight: 800,
+                              color: "#23170F",
+                              textTransform: "capitalize",
+                            }}
+                          >
+                            {dStr} • {tStr} — {loc}
+                          </div>
+                          <div style={{ fontSize: "0.73rem", color: "#9A3412", fontWeight: 700, marginTop: "2px" }}>
+                            {item.kind === "SWAP"
+                              ? `🤝 ${item.requesterName} pediu substituição (${item.roleLabel})`
+                              : `⛪ ${item.slotsLeft === 1 ? "Falta 1 servo(a)" : `Faltam ${item.slotsLeft} servos`} para completar a equipe`}
+                          </div>
+                        </div>
+
+                        {item.kind === "SWAP" ? (
+                          <button
+                            type="button"
+                            disabled={swapLoading === item.swapId}
+                            onClick={() => handleAcceptSwap(item.swapId)}
+                            style={{
+                              background: "#C2410C",
+                              color: "#FFFFFF",
+                              border: "none",
+                              borderRadius: "8px",
+                              padding: "7px 11px",
+                              fontSize: "0.74rem",
+                              fontWeight: 800,
+                              cursor: "pointer",
+                              whiteSpace: "nowrap",
+                              flexShrink: 0,
+                            }}
+                          >
+                            {swapLoading === item.swapId ? "..." : "Assumir"}
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onToggleSignup(item.mass.id)}
+                            style={{
+                              background: theme.colors.primaryGradient,
+                              color: "#FFFFFF",
+                              border: "none",
+                              borderRadius: "8px",
+                              padding: "7px 11px",
+                              fontSize: "0.74rem",
+                              fontWeight: 800,
+                              cursor: "pointer",
+                              whiteSpace: "nowrap",
+                              flexShrink: 0,
+                            }}
+                          >
+                            Posso Servir
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             {/* CARD DE DESTAQUE: SUA PRÓXIMA ESCALA */}
             {nextUpcomingScale && (() => {
               const nextMass = nextUpcomingScale.mass;
@@ -2019,6 +2388,13 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                 ? formatRole(nextSignup.role, getUserGender(user.id, user.name))
                 : "Auxiliar";
               const isConfirmedPresent = Boolean(nextSignup.present);
+              const liturgyColor = resolveLiturgicalColorInfo(
+                nextMass.date,
+                nextMass.isSolemnity,
+                nextMass.name,
+                nextLiturgyApiColor
+              );
+              const sacristyTip = getSacristyRoleTip(nextRole, nextMass.published);
 
               return (
                 <div
@@ -2063,10 +2439,58 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                       {nextDateStr} • {nextTimeStr}
                       {nextMass.name ? ` — ${nextMass.name}` : ""}
                     </div>
-                    <div style={{ fontSize: "0.78rem", color: "#5A4332", marginTop: "2px", fontWeight: 600 }}>
-                      📍 {nextMass.local || "Santuário"}
-                      {nextMass.published && ` • Função: ${nextRole}`}
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap", marginTop: "4px", fontSize: "0.78rem", color: "#5A4332", fontWeight: 600 }}>
+                      <span>
+                        📍 {nextMass.local || "Santuário"}
+                        {nextMass.published && ` • Função: ${nextRole}`}
+                      </span>
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "5px",
+                          padding: "2px 8px",
+                          borderRadius: "999px",
+                          background: liturgyColor.bgColor,
+                          border: `1px solid ${liturgyColor.borderColor}`,
+                          color: liturgyColor.textColor,
+                          fontSize: "0.7rem",
+                          fontWeight: 800,
+                        }}
+                      >
+                        <span
+                          style={{
+                            width: 8,
+                            height: 8,
+                            borderRadius: "50%",
+                            background: liturgyColor.dotColor,
+                            display: "inline-block",
+                          }}
+                        />
+                        Cor Litúrgica: {liturgyColor.label}
+                      </span>
                     </div>
+
+                    {!isConfirmedPresent && (
+                      <div
+                        style={{
+                          marginTop: "8px",
+                          padding: "8px 11px",
+                          borderRadius: "10px",
+                          background: "#FAF6EE",
+                          border: "1px dashed #D6C3A5",
+                          color: "#4A3222",
+                          fontSize: "0.75rem",
+                          lineHeight: 1.4,
+                          fontWeight: 600,
+                        }}
+                      >
+                        <strong style={{ color: "#785A3C" }}>
+                          🕯️ Dica{nextMass.published ? ` (${nextRole})` : ""}:
+                        </strong>{" "}
+                        {sacristyTip}
+                      </div>
+                    )}
                   </div>
 
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
@@ -3055,382 +3479,382 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
       <ToastContainer toasts={toasts} onRemove={remove} />
 
       {confirmState && (
-        <ConfirmModal
-          message={confirmState.message}
-          onConfirm={confirmState.onConfirm}
-          onCancel={() => setConfirmState(null)}
-        />
-      )}
+          <ConfirmModal
+            message={confirmState.message}
+            onConfirm={confirmState.onConfirm}
+            onCancel={() => setConfirmState(null)}
+          />
+        )}
 
-      {/* MODAL: ESCOLHER CÂMERA OU GALERIA PARA ENVIAR A FOTO */}
-      {photoSourcePickerMass && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.65)",
-            zIndex: 10020,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "16px",
-            backdropFilter: "blur(3px)",
-          }}
-          onClick={() => setPhotoSourcePickerMass(null)}
-        >
+        {/* MODAL: ESCOLHER CÂMERA OU GALERIA PARA ENVIAR A FOTO */}
+        {photoSourcePickerMass && (
           <div
             style={{
-              background: "#FAF8F5",
-              width: "100%",
-              maxWidth: "360px",
-              borderRadius: "16px",
-              border: `1px solid ${theme.colors.border}`,
-              boxShadow: "0 20px 50px rgba(0,0,0,0.35)",
-              overflow: "hidden",
+              position: "fixed",
+              inset: 0,
+              background: "rgba(0,0,0,0.65)",
+              zIndex: 10020,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "16px",
+              backdropFilter: "blur(3px)",
             }}
-            onClick={(e) => e.stopPropagation()}
+            onClick={() => setPhotoSourcePickerMass(null)}
           >
             <div
               style={{
-                background: theme.colors.primaryGradient,
-                color: "#fff",
-                padding: "14px 16px",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
+                background: "#FAF8F5",
+                width: "100%",
+                maxWidth: "360px",
+                borderRadius: "16px",
+                border: `1px solid ${theme.colors.border}`,
+                boxShadow: "0 20px 50px rgba(0,0,0,0.35)",
+                overflow: "hidden",
               }}
+              onClick={(e) => e.stopPropagation()}
             >
-              <div style={{ fontWeight: 800, fontSize: "0.95rem", display: "flex", alignItems: "center", gap: "7px" }}>
-                <Camera size={18} />
-                <span>Enviar Foto da Equipe</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPhotoSourcePickerMass(null)}
+              <div
                 style={{
-                  background: "rgba(255,255,255,0.22)",
-                  border: "none",
-                  borderRadius: "50%",
-                  width: 28,
-                  height: 28,
+                  background: theme.colors.primaryGradient,
                   color: "#fff",
-                  cursor: "pointer",
+                  padding: "14px 16px",
                   display: "flex",
+                  justifyContent: "space-between",
                   alignItems: "center",
-                  justifyContent: "center",
                 }}
               >
-                <X size={15} />
-              </button>
-            </div>
-
-            <div style={{ padding: "16px", display: "flex", flexDirection: "column", gap: "10px" }}>
-              <div style={{ fontSize: "0.82rem", color: "#5A4332", fontWeight: 600, textAlign: "center", marginBottom: "2px" }}>
-                Como você deseja enviar a foto desta missa?
+                <div style={{ fontWeight: 800, fontSize: "0.95rem", display: "flex", alignItems: "center", gap: "7px" }}>
+                  <Camera size={18} />
+                  <span>Enviar Foto da Equipe</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPhotoSourcePickerMass(null)}
+                  style={{
+                    background: "rgba(255,255,255,0.22)",
+                    border: "none",
+                    borderRadius: "50%",
+                    width: 28,
+                    height: 28,
+                    color: "#fff",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <X size={15} />
+                </button>
               </div>
 
-              <label
-                style={{
-                  padding: "13px 14px",
-                  borderRadius: "10px",
-                  background: "linear-gradient(135deg, #166534 0%, #15803D 100%)",
-                  color: "#FFFFFF",
-                  fontWeight: 800,
-                  fontSize: "0.88rem",
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: "8px",
-                  boxShadow: "0 4px 12px rgba(22, 101, 52, 0.25)",
-                  margin: 0,
-                }}
-              >
-                <span>📷 Abrir Câmera (Tirar Foto Agora)</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  onChange={(e) => {
-                    const mId = photoSourcePickerMass.id;
-                    setPhotoSourcePickerMass(null);
-                    handleUploadTeamPhoto(mId, e);
-                  }}
-                  style={{ display: "none" }}
-                />
-              </label>
+              <div style={{ padding: "16px", display: "flex", flexDirection: "column", gap: "10px" }}>
+                <div style={{ fontSize: "0.82rem", color: "#5A4332", fontWeight: 600, textAlign: "center", marginBottom: "2px" }}>
+                  Como você deseja enviar a foto desta missa?
+                </div>
 
-              <label
-                style={{
-                  padding: "13px 14px",
-                  borderRadius: "10px",
-                  background: "#FFFFFF",
-                  border: `1.5px solid ${theme.colors.primary}`,
-                  color: theme.colors.primary,
-                  fontWeight: 800,
-                  fontSize: "0.88rem",
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: "8px",
-                  margin: 0,
-                }}
-              >
-                <span>🖼️ Escolher Foto da Galeria</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => {
-                    const mId = photoSourcePickerMass.id;
-                    setPhotoSourcePickerMass(null);
-                    handleUploadTeamPhoto(mId, e);
+                <label
+                  style={{
+                    padding: "13px 14px",
+                    borderRadius: "10px",
+                    background: "linear-gradient(135deg, #166534 0%, #15803D 100%)",
+                    color: "#FFFFFF",
+                    fontWeight: 800,
+                    fontSize: "0.88rem",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "8px",
+                    boxShadow: "0 4px 12px rgba(22, 101, 52, 0.25)",
+                    margin: 0,
                   }}
-                  style={{ display: "none" }}
-                />
-              </label>
+                >
+                  <span>📷 Abrir Câmera (Tirar Foto Agora)</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(e) => {
+                      const mId = photoSourcePickerMass.id;
+                      setPhotoSourcePickerMass(null);
+                      handleUploadTeamPhoto(mId, e);
+                    }}
+                    style={{ display: "none" }}
+                  />
+                </label>
 
-              <button
-                type="button"
-                onClick={() => setPhotoSourcePickerMass(null)}
-                style={{
-                  marginTop: "2px",
-                  padding: "9px",
-                  borderRadius: "8px",
-                  border: "none",
-                  background: "#EFECE6",
-                  color: "#5A4332",
-                  fontWeight: 700,
-                  fontSize: "0.8rem",
-                  cursor: "pointer",
-                }}
-              >
-                Cancelar
-              </button>
+                <label
+                  style={{
+                    padding: "13px 14px",
+                    borderRadius: "10px",
+                    background: "#FFFFFF",
+                    border: `1.5px solid ${theme.colors.primary}`,
+                    color: theme.colors.primary,
+                    fontWeight: 800,
+                    fontSize: "0.88rem",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "8px",
+                    margin: 0,
+                  }}
+                >
+                  <span>🖼️ Escolher Foto da Galeria</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const mId = photoSourcePickerMass.id;
+                      setPhotoSourcePickerMass(null);
+                      handleUploadTeamPhoto(mId, e);
+                    }}
+                    style={{ display: "none" }}
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={() => setPhotoSourcePickerMass(null)}
+                  style={{
+                    marginTop: "2px",
+                    padding: "9px",
+                    borderRadius: "8px",
+                    border: "none",
+                    background: "#EFECE6",
+                    color: "#5A4332",
+                    fontWeight: 700,
+                    fontSize: "0.8rem",
+                    cursor: "pointer",
+                  }}
+                >
+                  Cancelar
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* MODAL DE VISUALIZAÇÃO DA FOTO DA EQUIPE */}
-      {viewingPhotoMass && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.75)",
-            zIndex: 9999,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "16px",
-            backdropFilter: "blur(3px)",
-          }}
-          onClick={() => setViewingPhotoMass(null)}
-        >
+        {/* MODAL DE VISUALIZAÇÃO DA FOTO DA EQUIPE */}
+        {viewingPhotoMass && (
           <div
             style={{
-              background: "#FAF8F5",
-              width: "100%",
-              maxWidth: "460px",
-              maxHeight: "88vh",
-              borderRadius: "16px",
-              overflowY: "auto",
-              border: `1px solid ${theme.colors.border}`,
-              boxShadow: "0 20px 50px rgba(0,0,0,0.4)",
+              position: "fixed",
+              inset: 0,
+              background: "rgba(0,0,0,0.75)",
+              zIndex: 9999,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "16px",
+              backdropFilter: "blur(3px)",
             }}
-            onClick={(e) => e.stopPropagation()}
+            onClick={() => setViewingPhotoMass(null)}
           >
             <div
               style={{
-                background: theme.colors.primaryGradient,
-                color: "#fff",
-                padding: "14px 16px",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
+                background: "#FAF8F5",
+                width: "100%",
+                maxWidth: "460px",
+                maxHeight: "88vh",
+                borderRadius: "16px",
+                overflowY: "auto",
+                border: `1px solid ${theme.colors.border}`,
+                boxShadow: "0 20px 50px rgba(0,0,0,0.4)",
               }}
+              onClick={(e) => e.stopPropagation()}
             >
-              <div>
-                <div style={{ fontWeight: 800, fontSize: "0.96rem", display: "flex", alignItems: "center", gap: "6px" }}>
-                  <Camera size={17} />
-                  <span>Foto da Equipe na Missa</span>
-                </div>
-                <div style={{ fontSize: "0.74rem", opacity: 0.9 }}>
-                  {new Date(viewingPhotoMass.mass.date).toLocaleDateString("pt-BR", {
-                    timeZone: "America/Sao_Paulo",
-                    day: "2-digit",
-                    month: "2-digit",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                  {viewingPhotoMass.mass.local ? ` • ${viewingPhotoMass.mass.local}` : ""}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setViewingPhotoMass(null)}
+              <div
                 style={{
-                  background: "rgba(255,255,255,0.22)",
-                  border: "none",
-                  borderRadius: "50%",
-                  width: 30,
-                  height: 30,
+                  background: theme.colors.primaryGradient,
                   color: "#fff",
-                  cursor: "pointer",
+                  padding: "14px 16px",
                   display: "flex",
+                  justifyContent: "space-between",
                   alignItems: "center",
-                  justifyContent: "center",
                 }}
               >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div style={{ padding: "14px", textAlign: "center" }}>
-              {viewingPhotoMass.loading ? (
-                <div style={{ padding: "40px 10px", color: theme.colors.textSecondary }}>
-                  <Loader2 size={28} className="animate-spin" style={{ margin: "0 auto 10px" }} />
-                  <div style={{ fontSize: "0.85rem", fontWeight: 600 }}>Carregando foto da equipe...</div>
-                </div>
-              ) : viewingPhotoMass.photo ? (
                 <div>
-                  <img
-                    src={viewingPhotoMass.photo.imageDataUrl}
-                    alt="Foto da Equipe"
-                    style={{
-                      width: "100%",
-                      maxHeight: "62vh",
-                      objectFit: "contain",
-                      borderRadius: "12px",
-                      border: `1px solid ${theme.colors.border}`,
-                      background: "#111",
-                    }}
-                  />
-                  <div style={{ marginTop: "10px", fontSize: "0.78rem", color: "#5A4332", fontWeight: 600 }}>
-                    Enviada por{" "}
-                    <strong>
-                      {viewingPhotoMass.photo.uploadedByName.endsWith("(salva offline)")
-                        ? viewingPhotoMass.photo.uploadedByName
-                        : formatServoName(viewingPhotoMass.photo.uploadedByName, viewingPhotoMass.photo.uploadedById)}
-                    </strong>{" "}
-                    em{" "}
-                    {new Date(viewingPhotoMass.photo.uploadedAt).toLocaleString("pt-BR", {
+                  <div style={{ fontWeight: 800, fontSize: "0.96rem", display: "flex", alignItems: "center", gap: "6px" }}>
+                    <Camera size={17} />
+                    <span>Foto da Equipe na Missa</span>
+                  </div>
+                  <div style={{ fontSize: "0.74rem", opacity: 0.9 }}>
+                    {new Date(viewingPhotoMass.mass.date).toLocaleDateString("pt-BR", {
                       timeZone: "America/Sao_Paulo",
                       day: "2-digit",
                       month: "2-digit",
                       hour: "2-digit",
                       minute: "2-digit",
                     })}
+                    {viewingPhotoMass.mass.local ? ` • ${viewingPhotoMass.mass.local}` : ""}
                   </div>
-                  <div style={{ marginTop: "4px", fontSize: "0.7rem", color: "#8C7360" }}>
-                    As fotos são eliminadas automaticamente após 7 dias.
-                  </div>
-                  {(viewingPhotoMass.photo.uploadedById === user.id || user.role === "ADMIN") && (
-                    <div style={{ marginTop: "12px", display: "flex", justifyContent: "center" }}>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          downloadMassPhotoFile(
-                            viewingPhotoMass.photo!.imageDataUrl,
-                            viewingPhotoMass.mass.date
-                          )
-                        }
-                        style={{
-                          padding: "8px 16px",
-                          borderRadius: "8px",
-                          border: "none",
-                          background: theme.colors.primary,
-                          color: "#FFFFFF",
-                          fontSize: "0.82rem",
-                          fontWeight: 700,
-                          cursor: "pointer",
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "6px",
-                          boxShadow: "0 2px 8px rgba(74, 50, 34, 0.2)",
-                        }}
-                      >
-                        <Download size={15} />
-                        <span>Baixar Foto</span>
-                      </button>
-                    </div>
-                  )}
                 </div>
-              ) : null}
+                <button
+                  type="button"
+                  onClick={() => setViewingPhotoMass(null)}
+                  style={{
+                    background: "rgba(255,255,255,0.22)",
+                    border: "none",
+                    borderRadius: "50%",
+                    width: 30,
+                    height: 30,
+                    color: "#fff",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div style={{ padding: "14px", textAlign: "center" }}>
+                {viewingPhotoMass.loading ? (
+                  <div style={{ padding: "40px 10px", color: theme.colors.textSecondary }}>
+                    <Loader2 size={28} className="animate-spin" style={{ margin: "0 auto 10px" }} />
+                    <div style={{ fontSize: "0.85rem", fontWeight: 600 }}>Carregando foto da equipe...</div>
+                  </div>
+                ) : viewingPhotoMass.photo ? (
+                  <div>
+                    <img
+                      src={viewingPhotoMass.photo.imageDataUrl}
+                      alt="Foto da Equipe"
+                      style={{
+                        width: "100%",
+                        maxHeight: "62vh",
+                        objectFit: "contain",
+                        borderRadius: "12px",
+                        border: `1px solid ${theme.colors.border}`,
+                        background: "#111",
+                      }}
+                    />
+                    <div style={{ marginTop: "10px", fontSize: "0.78rem", color: "#5A4332", fontWeight: 600 }}>
+                      Enviada por{" "}
+                      <strong>
+                        {viewingPhotoMass.photo.uploadedByName.endsWith("(salva offline)")
+                          ? viewingPhotoMass.photo.uploadedByName
+                          : formatServoName(viewingPhotoMass.photo.uploadedByName, viewingPhotoMass.photo.uploadedById)}
+                      </strong>{" "}
+                      em{" "}
+                      {new Date(viewingPhotoMass.photo.uploadedAt).toLocaleString("pt-BR", {
+                        timeZone: "America/Sao_Paulo",
+                        day: "2-digit",
+                        month: "2-digit",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </div>
+                    <div style={{ marginTop: "4px", fontSize: "0.7rem", color: "#8C7360" }}>
+                      As fotos são eliminadas automaticamente após 7 dias.
+                    </div>
+                    {(viewingPhotoMass.photo.uploadedById === user.id || user.role === "ADMIN") && (
+                      <div style={{ marginTop: "12px", display: "flex", justifyContent: "center" }}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            downloadMassPhotoFile(
+                              viewingPhotoMass.photo!.imageDataUrl,
+                              viewingPhotoMass.mass.date
+                            )
+                          }
+                          style={{
+                            padding: "8px 16px",
+                            borderRadius: "8px",
+                            border: "none",
+                            background: theme.colors.primary,
+                            color: "#FFFFFF",
+                            fontSize: "0.82rem",
+                            fontWeight: 700,
+                            cursor: "pointer",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            boxShadow: "0 2px 8px rgba(74, 50, 34, 0.2)",
+                          }}
+                        >
+                          <Download size={15} />
+                          <span>Baixar Foto</span>
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* BARRA INFERIOR FIXA NO CELULAR */}
-      {isMobile && (
-        <nav
-          className="no-print"
-          style={{
-            position: "fixed",
-            bottom: 0,
-            left: 0,
-            right: 0,
-            zIndex: 900,
-            background: "rgba(255, 255, 255, 0.96)",
-            backdropFilter: "blur(10px)",
-            borderTop: `1px solid ${theme.colors.border}`,
-            boxShadow: "0 -4px 16px rgba(44, 26, 16, 0.08)",
-            display: "flex",
-            justifyContent: "space-around",
-            alignItems: "center",
-            padding: "6px 4px",
-            paddingBottom: "calc(6px + env(safe-area-inset-bottom, 0px))",
-          }}
-        >
-          {[
-            { id: "inscricoes" as const, label: "Inscrições", icon: <Calendar size={19} /> },
-            { id: "documento" as const, label: "Escala", icon: <FileText size={19} /> },
-            { id: "oracoes" as const, label: "Orações", icon: <BookMarked size={19} /> },
-          ].map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                style={{
-                  flex: 1,
-                  display: "flex",
-                  flexDirection: "column",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  gap: "2px",
-                  padding: "4px 2px",
-                  border: "none",
-                  background: "transparent",
-                  color: isActive ? theme.colors.primary : "#8C7360",
-                  fontWeight: isActive ? 800 : 600,
-                  fontSize: "0.68rem",
-                  cursor: "pointer",
-                  position: "relative",
-                }}
-              >
-                {isActive && (
-                  <span
-                    style={{
-                      position: "absolute",
-                      top: "-6px",
-                      width: "26px",
-                      height: "3px",
-                      borderRadius: "3px",
-                      background: theme.colors.primary,
-                    }}
-                  />
-                )}
-                {tab.icon}
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </nav>
-      )}
-    </div>
-  );
+        {/* BARRA INFERIOR FIXA NO CELULAR */}
+        {isMobile && (
+          <nav
+            className="no-print"
+            style={{
+              position: "fixed",
+              bottom: 0,
+              left: 0,
+              right: 0,
+              zIndex: 900,
+              background: "rgba(255, 255, 255, 0.96)",
+              backdropFilter: "blur(10px)",
+              borderTop: `1px solid ${theme.colors.border}`,
+              boxShadow: "0 -4px 16px rgba(44, 26, 16, 0.08)",
+              display: "flex",
+              justifyContent: "space-around",
+              alignItems: "center",
+              padding: "6px 4px",
+              paddingBottom: "calc(6px + env(safe-area-inset-bottom, 0px))",
+            }}
+          >
+            {[
+              { id: "inscricoes" as const, label: "Inscrições", icon: <Calendar size={19} /> },
+              { id: "documento" as const, label: "Escala", icon: <FileText size={19} /> },
+              { id: "oracoes" as const, label: "Orações", icon: <BookMarked size={19} /> },
+            ].map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  style={{
+                    flex: 1,
+                    display: "flex",
+                    flexDirection: "column",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: "2px",
+                    padding: "4px 2px",
+                    border: "none",
+                    background: "transparent",
+                    color: isActive ? theme.colors.primary : "#8C7360",
+                    fontWeight: isActive ? 800 : 600,
+                    fontSize: "0.68rem",
+                    cursor: "pointer",
+                    position: "relative",
+                  }}
+                >
+                  {isActive && (
+                    <span
+                      style={{
+                        position: "absolute",
+                        top: "-6px",
+                        width: "26px",
+                        height: "3px",
+                        borderRadius: "3px",
+                        background: theme.colors.primary,
+                      }}
+                    />
+                  )}
+                  {tab.icon}
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
+      </div>
+      );
 }

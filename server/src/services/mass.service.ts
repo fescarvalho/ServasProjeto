@@ -318,7 +318,7 @@ export async function updateMass(id: string, data: Partial<MassData>) {
 export async function deleteMass(id: string) {
     await Promise.all([
         prisma.signup.deleteMany({ where: { massId: id } }),
-        deleteMassPhoto(id).catch(() => {}),
+        deleteMassPhoto(id).catch(() => { }),
     ]);
     return await prisma.mass.delete({ where: { id } });
 }
@@ -342,7 +342,7 @@ export async function getMassPhoto(massId: string): Promise<MassPhotoPayload | n
 
     const cutoffMs = Date.now() - PHOTO_RETENTION_MS;
     if (record.createdAt.getTime() < cutoffMs) {
-        await deleteMassPhoto(massId).catch(() => {});
+        await deleteMassPhoto(massId).catch(() => { });
         return null;
     }
 
@@ -504,12 +504,66 @@ export async function confirmAllMassPresence(massId: string): Promise<{ count: n
  * Toggle publish status of a mass
  */
 export async function togglePublish(id: string, published: boolean) {
+    const previous = await prisma.mass.findUnique({
+        where: { id },
+        select: { published: true },
+    });
+
     const mass = await prisma.mass.update({
         where: { id },
         data: { published },
+        include: {
+            signups: {
+                where: { status: "CONFIRMADO" },
+                include: {
+                    user: {
+                        select: { id: true, name: true },
+                    },
+                },
+            },
+        },
     });
 
-    // (As Notificações In-App/Whatsapp substituem os Pushs de segundo plano aqui)
+    // Dispara Push automático para os servos escalados quando uma escala futura é publicada
+    if (published && !previous?.published && mass.date > new Date() && mass.signups.length > 0) {
+        try {
+            const { sendPersonalizedPushByUser } = await import("./push.service");
+            const { getActiveShortNamesData } = await import("./user.service");
+            const shortNames = await getActiveShortNamesData();
+
+            const dateStr = mass.date.toLocaleDateString("pt-BR", {
+                timeZone: "America/Sao_Paulo",
+                weekday: "short",
+                day: "2-digit",
+                month: "2-digit",
+            });
+            const timeStr = mass.date.toLocaleTimeString("pt-BR", {
+                timeZone: "America/Sao_Paulo",
+                hour: "2-digit",
+                minute: "2-digit",
+            });
+            const localLabel = mass.local || "Santuário";
+
+            const messages = mass.signups.map((s) => {
+                const sName =
+                    shortNames.byId[s.userId] ||
+                    (s.user?.name ? s.user.name.trim().split(/\s+/)[0] : "Servo(a)");
+                const rolePart = s.role ? ` como ${s.role}` : "";
+                return {
+                    userId: s.userId,
+                    payload: {
+                        title: "⛪ Escala Oficial Publicada!",
+                        body: `Olá ${sName}! Sua escala em ${dateStr} às ${timeStr} (${localLabel})${rolePart} foi publicada.`,
+                        url: "/escalas",
+                    },
+                };
+            });
+
+            await sendPersonalizedPushByUser(messages);
+        } catch (pushErr) {
+            console.error("[MassService] Erro ao enviar push de escala publicada:", pushErr);
+        }
+    }
 
     return mass;
 }

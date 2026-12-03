@@ -1,9 +1,7 @@
 import { Request, Response } from "express";
-import { PrismaClient } from "@prisma/client";
 import webpush from "web-push";
+import { prisma } from "../config/database";
 import { getActiveShortNamesData } from "../services/user.service";
-
-const prisma = new PrismaClient();
 
 // Configure Web Push with VAPID keys
 // These should ideally be set in environment variables

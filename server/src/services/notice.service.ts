@@ -15,20 +15,49 @@ function computeAge(birthDate: Date, today: Date): number | null {
     return age > 0 && age < 120 ? age : null;
 }
 
+const CHAMPION_NOTICE_MAX_AGE_MS = 48 * 60 * 60 * 1000; // 48 horas
+
+function isMonthlyChampionNoticeText(text: string): boolean {
+    return (
+        text.includes("Destaque do mês") ||
+        text.includes("Serva Campeã") ||
+        text.includes("Campeão do mês")
+    );
+}
+
 /**
- * Get all active notices
+ * Get all active notices (auto-expiring monthly champion notices after 48h)
  */
 export async function getActiveNotices() {
-    const [notices, activeUsers] = await Promise.all([
-        prisma.notice.findMany({
-            where: { active: true },
-            orderBy: { createdAt: "desc" },
-        }),
-        prisma.user.findMany({
-            where: { role: { notIn: ["INATIVO", "ADMIN"] } },
-            select: { id: true, name: true, email: true, birthDate: true },
-        }),
-    ]);
+    const rawNotices = await prisma.notice.findMany({
+        where: { active: true },
+        orderBy: { createdAt: "desc" },
+    });
+
+    const nowMs = Date.now();
+    const expiredChampionIds: string[] = [];
+    const notices = rawNotices.filter((n) => {
+        if (isMonthlyChampionNoticeText(n.text) && nowMs - n.createdAt.getTime() > CHAMPION_NOTICE_MAX_AGE_MS) {
+            expiredChampionIds.push(n.id);
+            return false;
+        }
+        return true;
+    });
+
+    if (expiredChampionIds.length > 0) {
+        // Desativa no banco (mantendo o registro inativo para que o cron não recrie no mesmo mês)
+        await prisma.notice
+            .updateMany({
+                where: { id: { in: expiredChampionIds } },
+                data: { active: false },
+            })
+            .catch((err) => console.error("[NoticeService] Erro ao expirar aviso do campeão:", err));
+    }
+
+    const activeUsers = await prisma.user.findMany({
+        where: { role: { notIn: ["INATIVO", "ADMIN"] } },
+        select: { id: true, name: true, email: true, birthDate: true },
+    });
 
     const shortNames = buildShortNamesData(
         activeUsers.filter(
@@ -92,9 +121,16 @@ export async function createNotice(text: string) {
 }
 
 /**
- * Delete a notice
+ * Delete a notice (soft-deactivates monthly champion notices so the cron won't re-post them)
  */
 export async function deleteNotice(id: string) {
+    const existing = await prisma.notice.findUnique({ where: { id } });
+    if (existing && isMonthlyChampionNoticeText(existing.text)) {
+        return await prisma.notice.update({
+            where: { id },
+            data: { active: false },
+        });
+    }
     return await prisma.notice.delete({ where: { id } });
 }
 
@@ -108,13 +144,15 @@ export async function postMonthlyChampionNotice() {
     const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
     const previousMonthName = monthNames[prev.month];
 
+    const recentCutoff = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000);
     const existingNotice = await prisma.notice.findFirst({
         where: {
-            text: { contains: `mês de ${previousMonthName}` }
-        }
+            createdAt: { gte: recentCutoff },
+            text: { contains: `mês de ${previousMonthName}` },
+        },
     });
 
-    if (existingNotice && (existingNotice.text.includes("Serva Campeã") || existingNotice.text.includes("Destaque do mês"))) {
+    if (existingNotice && isMonthlyChampionNoticeText(existingNotice.text)) {
         return { success: false, message: "Notice already exists for the previous month." };
     }
 

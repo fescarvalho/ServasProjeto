@@ -3,6 +3,30 @@ import { prisma } from "../config/database";
 import { success, error, badRequest, unauthorized } from "../utils/response.utils";
 import { finalizeIfExpiredInProgress } from "./quiz.controller";
 import { getQuizConfigsMap, setQuizConfig, removeQuizConfig, isQuizExpired } from "../services/quizDeadline.service";
+import { sendPushToAllActiveServos } from "../services/push.service";
+
+function buildQuizPublishedPushPayload(title: string, pointsValue: number, availableUntil: string | null) {
+  const parts: string[] = [];
+  if (pointsValue > 0) {
+    parts.push(`vale +${pointsValue} ${pointsValue === 1 ? "ponto" : "pontos"} no ranking`);
+  }
+  if (availableUntil) {
+    const dt = new Date(availableUntil).toLocaleString("pt-BR", {
+      timeZone: "America/Sao_Paulo",
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+    parts.push(`disponível até ${dt}`);
+  }
+  const extra = parts.length > 0 ? ` (${parts.join(" • ")})` : "";
+  return {
+    title: "🎓 Novo Quiz de Reciclagem!",
+    body: `"${title}" já está liberado${extra}. Toque para responder!`,
+    url: "/formacao/quizzes",
+  };
+}
 
 export async function getAllQuizzesAdmin(req: Request, res: Response) {
   try {
@@ -60,6 +84,12 @@ export async function createQuizAdmin(req: Request, res: Response) {
 
     const savedCfg = await setQuizConfig(quiz.id, { availableUntil, pointsValue });
 
+    if (quiz.status === "PUBLICADO") {
+      await sendPushToAllActiveServos(
+        buildQuizPublishedPushPayload(quiz.title, savedCfg.pointsValue, savedCfg.availableUntil)
+      );
+    }
+
     return success(
       res,
       {
@@ -112,6 +142,11 @@ export async function updateQuizAdmin(req: Request, res: Response) {
     const id = req.params.id as string;
     const { title, description, timeLimitMinutes, status, questions, availableUntil, pointsValue } = req.body;
 
+    const previousQuiz = await prisma.quiz.findUnique({
+      where: { id },
+      select: { status: true },
+    });
+
     // Check if there are any results for this quiz
     const resultsCount = await prisma.quizResult.count({
       where: { quizId: id }
@@ -138,6 +173,13 @@ export async function updateQuizAdmin(req: Request, res: Response) {
       availableUntil !== undefined || pointsValue !== undefined
         ? await setQuizConfig(id, { availableUntil, pointsValue })
         : (await getQuizConfigsMap())[id] || { availableUntil: null, pointsValue: 0 };
+
+    // Dispara push automático quando o quiz passa de Rascunho/Inativo para Publicado
+    if (previousQuiz && previousQuiz.status !== "PUBLICADO" && quiz.status === "PUBLICADO") {
+      await sendPushToAllActiveServos(
+        buildQuizPublishedPushPayload(quiz.title, savedCfg.pointsValue, savedCfg.availableUntil)
+      );
+    }
 
     return success(res, {
       ...quiz,

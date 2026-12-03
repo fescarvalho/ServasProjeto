@@ -113,13 +113,14 @@ self.addEventListener('push', (event) => {
         }
 
         const title = data.title || "Notificação";
+        const targetPath = typeof data.url === "string" && data.url.trim() ? data.url.trim() : self.registration.scope;
         const options: NotificationOptions & { vibrate?: number[] } = {
             body: data.body,
             icon: "/pwa-192x192.png",
             badge: "/pwa-192x192.png",
             vibrate: [200, 100, 200],
             data: {
-                url: self.registration.scope
+                url: targetPath
             }
         };
 
