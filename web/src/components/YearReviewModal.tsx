@@ -159,7 +159,7 @@ export function YearReviewModal({ masses, userId, userName, onClose }: YearRevie
             await navigator.share({
               files: [file],
               title: `Meu ${selectedYear} no Altar`,
-              text: `Minha retrospectiva ${selectedYear} servindo no Santuário Santa Terezinha! ⛪✨`,
+              text: `Minha retrospectiva ${selectedYear} nos Servos do Altar! ⛪✨`,
             });
           } catch {
             downloadCanvas();
@@ -300,8 +300,8 @@ export function YearReviewModal({ masses, userId, userName, onClose }: YearRevie
               <span>Retrospectiva {selectedYear}</span>
             </div>
 
-            <div style={{ fontSize: "0.68rem", color: "#D9C3A3", fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" }}>
-              Santuário Santa Terezinha • Servos do Altar
+            <div style={{ fontSize: "0.68rem", color: "#D9C3A3", fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase" }}>
+              Servos do Altar
             </div>
 
             <h2

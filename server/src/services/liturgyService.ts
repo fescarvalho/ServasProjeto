@@ -111,77 +111,66 @@ export const getLiturgy = async (dateStr: string): Promise<LiturgyData> => {
         throw new Error(`Formato de data inválido: ${dateStr}`);
     }
 
-    const url = `https://liturgia.up.railway.app/v2/?dia=${day}&mes=${month}&ano=${year}`;
+    // Fonte primária oficial CNBB (Vercel)
+    const cnbbUrl = `https://api-liturgia-diaria.vercel.app/?date=${dateStr}`;
 
     try {
-        const { data } = await axios.get(url, { timeout: 10000 });
+        const { data } = await axios.get(cnbbUrl, { timeout: 8000 });
+        const celebration = Array.isArray(data?.celebrations) ? data.celebrations[0] : null;
+        const readings = Array.isArray(celebration?.readings) ? celebration.readings : [];
         const sections: LiturgySection[] = [];
-        const leituras = data?.leituras || {};
 
-        if (Array.isArray(leituras.primeiraLeitura)) {
-            for (const item of leituras.primeiraLeitura) {
-                if (item?.texto) {
-                    const ref = item.referencia ? ` (${item.referencia})` : '';
-                    sections.push({
-                        title: `1ª Leitura${ref}`,
-                        content: item.titulo ? `${item.titulo}\n\n${item.texto}` : item.texto,
-                    });
-                }
-            }
-        }
-
-        if (Array.isArray(leituras.salmo)) {
-            for (const item of leituras.salmo) {
-                if (item?.texto || item?.refrao) {
-                    const ref = item.referencia ? ` (${item.referencia})` : '';
-                    const refrao = item.refrao ? `Refrão: ${item.refrao}\n\n` : '';
+        for (const rd of readings) {
+            const ref = rd?.ref ? ` (${rd.ref})` : '';
+            if (rd?.type === 'psalm' || Array.isArray(rd?.content_psalm)) {
+                const refrao = rd?.response ? `Refrão: ${rd.response}\n\n` : '';
+                const verses = Array.isArray(rd?.content_psalm) ? rd.content_psalm.join('\n\n') : '';
+                const content = `${refrao}${verses}`.trim();
+                if (content) {
                     sections.push({
                         title: `Salmo Responsorial${ref}`,
-                        content: `${refrao}${item.texto || ''}`.trim(),
+                        content,
                     });
                 }
-            }
-        }
-
-        if (Array.isArray(leituras.segundaLeitura)) {
-            for (const item of leituras.segundaLeitura) {
-                if (item?.texto) {
-                    const ref = item.referencia ? ` (${item.referencia})` : '';
+            } else if (Array.isArray(rd?.text_array) && rd.text_array.length > 0) {
+                const header = rd?.start ? `${rd.start}\n\n` : '';
+                const body = rd.text_array
+                    .map((v: any) => (v?.text ? String(v.text).trim() : ''))
+                    .filter(Boolean)
+                    .join(' ');
+                if (body) {
+                    let label = rd?.title || 'Leitura';
+                    if (rd?.type === 'first_reading') label = '1ª Leitura';
+                    else if (rd?.type === 'second_reading') label = '2ª Leitura';
+                    else if (rd?.type === 'gospel') label = 'Evangelho';
                     sections.push({
-                        title: `2ª Leitura${ref}`,
-                        content: item.titulo ? `${item.titulo}\n\n${item.texto}` : item.texto,
-                    });
-                }
-            }
-        }
-
-        if (Array.isArray(leituras.evangelho)) {
-            for (const item of leituras.evangelho) {
-                if (item?.texto) {
-                    const ref = item.referencia ? ` (${item.referencia})` : '';
-                    sections.push({
-                        title: `Evangelho${ref}`,
-                        content: item.titulo ? `${item.titulo}\n\n${item.texto}` : item.texto,
+                        title: `${label}${ref}`,
+                        content: `${header}${body}`.trim(),
                     });
                 }
             }
         }
 
         if (sections.length === 0) {
-            throw new Error('Nenhuma leitura encontrada para esta data.');
+            throw new Error('Nenhuma leitura retornada pela fonte primária.');
         }
+
+        const rawColor = typeof data?.color === 'string' ? data.color.trim() : '';
+        const formattedColor = rawColor
+            ? rawColor.charAt(0).toUpperCase() + rawColor.slice(1).toLowerCase()
+            : undefined;
 
         const liturgyData: LiturgyData = {
             date: dateStr,
-            liturgia: data?.liturgia,
-            cor: data?.cor,
+            liturgia: data?.entry_title || celebration?.title || data?.title,
+            cor: formattedColor,
             sections,
         };
 
         cache.set(dateStr, { data: liturgyData, timestamp: Date.now() });
         return liturgyData;
-    } catch (error) {
-        console.error(`[LiturgyService] Error fetching liturgy for ${dateStr}:`, error);
-        throw error;
+    } catch (err: any) {
+        console.warn(`[LiturgyService] Falha ao buscar liturgia (${dateStr}): ${err?.message || 'erro desconhecido'}`);
+        throw new Error(err?.message || 'Serviço externo de liturgia indisponível no momento.');
     }
 };

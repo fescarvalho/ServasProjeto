@@ -19,10 +19,10 @@ router.get('/', async (req: Request, res: Response) => {
         res.json(data);
         return;
     } catch (error: any) {
-        console.error('[LiturgyRoute] Error:', error);
+        console.warn('[LiturgyRoute] Indisponibilidade externa:', error?.message);
         res.status(500).json({
             error: 'Erro ao buscar liturgia diária.',
-            message: 'Não foi possível carregar os dados da Canção Nova no momento. Tente novamente mais tarde.',
+            message: 'Não foi possível carregar a liturgia diária no momento. Tente novamente mais tarde.',
             details: error.message
         });
         return;

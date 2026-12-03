@@ -201,8 +201,9 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
     quizService
       .getAvailableQuizzes()
       .then((list) => {
-        setTotalQuizCount(list.length);
-        setPendingQuizCount(list.filter((q) => !q.isAnswered).length);
+        const activeOpen = list.filter((q) => !q.isExpired);
+        setTotalQuizCount(activeOpen.length);
+        setPendingQuizCount(activeOpen.filter((q) => !q.isAnswered).length);
       })
       .catch(() => { });
     loadSwapRequests();
@@ -667,28 +668,27 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
 
   // --- Lógica da Premiação Mensal (3 Balões) ---
   // Continua abrindo os 3 balões em TODOS os logins/acessos até a vencedora estourar um balão!
+  const hasAutoOpenedBalloonRef = useRef(false);
+
   useEffect(() => {
     if (!user?.id) return;
     let cancelled = false;
+    hasAutoOpenedBalloonRef.current = false;
 
     const checkPendingBalloon = () => {
       getMyPendingPrize()
         .then((res) => {
           if (cancelled) return;
-          if (!res?.eligible) {
+          if (!res?.eligible || res.alreadyClaimed) {
             setPendingPrize(null);
             return;
           }
           setPendingPrize(res);
 
-          // Enquanto NÃO tiver estourado o balão, SEMPRE abre o modal (mesmo após vários logins ou reabrir o app)
-          if (!res.alreadyClaimed) {
+          // Abre automaticamente apenas enquanto ainda NÃO estourou o balão (1x por sessão)
+          if (!hasAutoOpenedBalloonRef.current) {
+            hasAutoOpenedBalloonRef.current = true;
             setShowWinnerModal(true);
-          } else if (res.claim) {
-            const seenKey = `winner_claim_seen_${res.claim.ymKey}_${user.id}`;
-            if (!localStorage.getItem(seenKey)) {
-              setShowWinnerModal(true);
-            }
           }
         })
         .catch(() => { });
@@ -710,9 +710,6 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
   }, [user?.id]);
 
   const handleBalloonClaimed = (claim: PrizeClaimRecord) => {
-    try {
-      localStorage.setItem(`winner_claim_seen_${claim.ymKey}_${user.id}`, "true");
-    } catch { }
     setPendingPrize((prev) =>
       prev
         ? {
@@ -725,12 +722,9 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
   };
 
   const handleCloseWinnerModal = () => {
-    if (pendingPrize?.claim?.ymKey) {
-      try {
-        localStorage.setItem(`winner_claim_seen_${pendingPrize.claim.ymKey}_${user.id}`, "true");
-      } catch { }
-    }
     setShowWinnerModal(false);
+    // Assim que estourar o balão e fechar o modal, limpa o estado para não exibir mais nenhum aviso
+    setPendingPrize((prev) => (prev?.alreadyClaimed ? null : prev));
   };
 
   async function loadSwapRequests() {
@@ -1717,76 +1711,76 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
           </button>
         </div>
 
-        {/* ATALHOS DE COMUNIDADE: RECICLAGEM (QUIZ) E MURAL DE FOTOS */}
+        {/* ATALHOS DE COMUNIDADE: RECICLAGEM (APENAS QUANDO HÁ QUIZ ATIVO PUBLICADO) E MURAL DE FOTOS */}
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "1fr 1fr",
+            gridTemplateColumns: totalQuizCount > 0 ? "1fr 1fr" : "1fr",
             gap: "8px",
             marginTop: "8px",
           }}
         >
-          <button
-            type="button"
-            onClick={() => navigate("/formacao/quizzes")}
-            style={{
-              background: "#FFFFFF",
-              border: pendingQuizCount > 0 ? "1.5px solid #D97706" : `1px solid ${theme.colors.border}`,
-              borderRadius: "12px",
-              padding: "9px 11px",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "8px",
-              cursor: "pointer",
-              boxShadow: "0 2px 8px rgba(44, 26, 16, 0.05)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
-              <div
-                style={{
-                  background: pendingQuizCount > 0 ? "#FEF3C7" : "#F5EFE6",
-                  color: pendingQuizCount > 0 ? "#B45309" : theme.colors.primary,
-                  width: 30,
-                  height: 30,
-                  borderRadius: "8px",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  flexShrink: 0,
-                }}
-              >
-                <GraduationCap size={17} />
-              </div>
-              <div style={{ textAlign: "left", minWidth: 0 }}>
-                <div style={{ fontSize: "0.78rem", fontWeight: 800, color: theme.colors.primary, lineHeight: 1.15 }}>
-                  Reciclagem
+          {totalQuizCount > 0 && (
+            <button
+              type="button"
+              onClick={() => navigate("/formacao/quizzes")}
+              style={{
+                background: "#FFFFFF",
+                border: pendingQuizCount > 0 ? "1.5px solid #D97706" : `1px solid ${theme.colors.border}`,
+                borderRadius: "12px",
+                padding: "9px 11px",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "8px",
+                cursor: "pointer",
+                boxShadow: "0 2px 8px rgba(44, 26, 16, 0.05)",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
+                <div
+                  style={{
+                    background: pendingQuizCount > 0 ? "#FEF3C7" : "#F5EFE6",
+                    color: pendingQuizCount > 0 ? "#B45309" : theme.colors.primary,
+                    width: 30,
+                    height: 30,
+                    borderRadius: "8px",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                  }}
+                >
+                  <GraduationCap size={17} />
                 </div>
-                <div style={{ fontSize: "0.66rem", color: "#785A3C", fontWeight: 600 }}>
-                  {pendingQuizCount > 0
-                    ? `${pendingQuizCount} quiz novo!`
-                    : totalQuizCount > 0
-                      ? "Quizzes em dia"
-                      : "Quizzes litúrgicos"}
+                <div style={{ textAlign: "left", minWidth: 0 }}>
+                  <div style={{ fontSize: "0.78rem", fontWeight: 800, color: theme.colors.primary, lineHeight: 1.15 }}>
+                    Reciclagem
+                  </div>
+                  <div style={{ fontSize: "0.66rem", color: "#785A3C", fontWeight: 600 }}>
+                    {pendingQuizCount > 0
+                      ? `${pendingQuizCount} ${pendingQuizCount === 1 ? "quiz novo!" : "quizzes novos!"}`
+                      : "Ver resultado"}
+                  </div>
                 </div>
               </div>
-            </div>
-            {pendingQuizCount > 0 && (
-              <span
-                style={{
-                  background: "#D97706",
-                  color: "#FFFFFF",
-                  fontSize: "0.65rem",
-                  fontWeight: 900,
-                  padding: "2px 7px",
-                  borderRadius: "999px",
-                  flexShrink: 0,
-                }}
-              >
-                {pendingQuizCount}
-              </span>
-            )}
-          </button>
+              {pendingQuizCount > 0 && (
+                <span
+                  style={{
+                    background: "#D97706",
+                    color: "#FFFFFF",
+                    fontSize: "0.65rem",
+                    fontWeight: 900,
+                    padding: "2px 7px",
+                    borderRadius: "999px",
+                    flexShrink: 0,
+                  }}
+                >
+                  {pendingQuizCount}
+                </span>
+              )}
+            </button>
+          )}
 
           <button
             type="button"
@@ -1954,15 +1948,8 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
       )}
 
 
-      {/* BANNER DE PREMIAÇÃO DO MÊS (BALÃO PENDENTE OU PRÊMIO NAS PRIMEIRAS 48H) */}
-      {pendingPrize?.eligible &&
-        (!pendingPrize.alreadyClaimed ||
-          Boolean(
-            pendingPrize.claim &&
-              !pendingPrize.claim.delivered &&
-              (!pendingPrize.claim.claimedAt ||
-                Date.now() - new Date(pendingPrize.claim.claimedAt).getTime() <= 48 * 60 * 60 * 1000)
-          )) && (
+      {/* BANNER DE PREMIAÇÃO DO MÊS (EXIBIDO APENAS ENQUANTO O BALÃO AINDA NÃO FOI ESTOURADO) */}
+      {pendingPrize?.eligible && !pendingPrize.alreadyClaimed && (
         <div
           className="no-print"
           onClick={() => setShowWinnerModal(true)}
@@ -2427,9 +2414,24 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                       <span style={{ background: "#FEF3C7", color: "#92400E", padding: "2px 8px", borderRadius: "10px", fontSize: "0.68rem", fontWeight: 800 }}>
                         ⏳ Foto Salva Offline
                       </span>
+                    ) : nextMass.published ? (
+                      <span
+                        style={{
+                          background: "linear-gradient(135deg, #4A3222 0%, #6A4932 100%)",
+                          color: "#FDE68A",
+                          border: "1.5px solid #D4A44C",
+                          padding: "3px 10px",
+                          borderRadius: "999px",
+                          fontSize: "0.72rem",
+                          fontWeight: 900,
+                          boxShadow: "0 2px 6px rgba(74, 50, 34, 0.18)",
+                        }}
+                      >
+                        ⭐ Função: {nextRole}
+                      </span>
                     ) : (
                       <span style={{ background: "#F7F5F0", color: theme.colors.primary, border: `1px solid ${theme.colors.border}`, padding: "2px 8px", borderRadius: "10px", fontSize: "0.68rem", fontWeight: 700 }}>
-                        {nextMass.published ? nextRole : "Aguardando publicação"}
+                        Aguardando publicação
                       </span>
                     )}
                   </div>
@@ -3276,6 +3278,42 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                   </div>
                                 </div>
 
+                                {/* DESTAQUE DA FUNÇÃO DO SERVO QUANDO A ESCALA ESTÁ PUBLICADA */}
+                                {jaEstouInscrita && !souReserva && mass.published && (
+                                  <div
+                                    style={{
+                                      background: "linear-gradient(135deg, #4A3222 0%, #6A4932 100%)",
+                                      border: "1.5px solid #D4A44C",
+                                      borderRadius: "10px",
+                                      padding: "8px 12px",
+                                      display: "flex",
+                                      alignItems: "center",
+                                      justifyContent: "space-between",
+                                      gap: "8px",
+                                      flexWrap: "wrap",
+                                      boxShadow: "0 3px 10px rgba(74, 50, 34, 0.14)",
+                                    }}
+                                  >
+                                    <span style={{ fontSize: "0.74rem", fontWeight: 700, color: "#F3D99B" }}>
+                                      ⭐ Sua função nesta missa:
+                                    </span>
+                                    <span
+                                      style={{
+                                        background: "#FDE68A",
+                                        color: "#3B2314",
+                                        padding: "2px 10px",
+                                        borderRadius: "999px",
+                                        fontSize: "0.77rem",
+                                        fontWeight: 900,
+                                        textTransform: "uppercase",
+                                        letterSpacing: "0.04em",
+                                      }}
+                                    >
+                                      {minhaFuncao}
+                                    </span>
+                                  </div>
+                                )}
+
                                 {/* LINHA 2: BARRA VISUAL DE VAGAS */}
                                 <div
                                   style={{
@@ -3462,7 +3500,10 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
             {activeTab === "oracoes" ? (
               <Prayers />
             ) : (
-              <OfficialDocument masses={masses.filter((m) => m.published)} />
+              <OfficialDocument
+                masses={masses.filter((m) => m.published)}
+                currentUserId={user.id}
+              />
             )}
           </Suspense>
         )}

@@ -8,6 +8,7 @@ import { formatServoName, registerUsersFromMasses } from "../utils/format.utils"
 interface OfficialDocumentProps {
   masses: Mass[];
   onBack?: () => void;
+  currentUserId?: string;
 }
 
 const getRolePriority = (role: string) => {
@@ -41,7 +42,7 @@ const getRoleAccent = (role: string) => {
   return { bg: "#FFFFFF", border: "#EAE3D5", badgeBg: "#F7F5F0", text: "#5A4332" };
 };
 
-export function OfficialDocument({ masses, onBack }: OfficialDocumentProps) {
+export function OfficialDocument({ masses, onBack, currentUserId }: OfficialDocumentProps) {
   registerUsersFromMasses(masses);
 
   const groupedDays = useMemo(() => {
@@ -313,20 +314,31 @@ export function OfficialDocument({ masses, onBack }: OfficialDocumentProps) {
                 <div style={{ display: "flex", flexDirection: "column" }}>
                   {group.masses.map((mass, mIdx) => {
                     const confirmadas = mass.signups.filter((s: any) => s.status !== "RESERVA");
-                    const roleGroups: Record<string, { names: string[]; priority: number }> = {};
+                    const hasMeInMass = Boolean(
+                      currentUserId && confirmadas.some((s) => s.userId === currentUserId)
+                    );
+
+                    const roleGroups: Record<
+                      string,
+                      { items: { label: string; isMe: boolean }[]; priority: number; hasMe: boolean }
+                    > = {};
 
                     confirmadas.forEach((s) => {
                       const roleLabel = formatRole(s.role, s.user?.name, s.userId);
+                      const isMe = Boolean(currentUserId && s.userId === currentUserId);
                       if (!roleGroups[roleLabel]) {
                         roleGroups[roleLabel] = {
-                          names: [],
+                          items: [],
                           priority: getRolePriority(roleLabel),
+                          hasMe: false,
                         };
                       }
+                      if (isMe) roleGroups[roleLabel].hasMe = true;
                       const shortName = formatServoName(s.user.name, s.userId);
-                      roleGroups[roleLabel].names.push(
-                        s.isSubstitution ? `${shortName} (Subst.)` : shortName
-                      );
+                      roleGroups[roleLabel].items.push({
+                        label: s.isSubstitution ? `${shortName} (Subst.)` : shortName,
+                        isMe,
+                      });
                     });
 
                     const orderedRoles = Object.entries(roleGroups).sort(
@@ -345,6 +357,7 @@ export function OfficialDocument({ masses, onBack }: OfficialDocumentProps) {
                         style={{
                           padding: "14px 16px",
                           borderTop: mIdx > 0 ? `1px solid ${theme.colors.borderLight}` : "none",
+                          background: hasMeInMass ? "linear-gradient(180deg, #FFFDF7 0%, #FFFFFF 100%)" : undefined,
                           display: "flex",
                           flexDirection: "column",
                           gap: "10px",
@@ -423,15 +436,17 @@ export function OfficialDocument({ masses, onBack }: OfficialDocumentProps) {
                           {orderedRoles.map(([roleName, info]) => {
                             const acc = getRoleAccent(roleName);
                             const isFullRow =
-                              roleName.toLowerCase().includes("auxiliar") || info.names.length > 1;
+                              roleName.toLowerCase().includes("auxiliar") || info.items.length > 1;
+                            const isMyRoleCard = info.hasMe;
 
                             return (
                               <div
                                 key={roleName}
                                 style={{
                                   gridColumn: isFullRow ? "1 / -1" : undefined,
-                                  background: acc.bg,
-                                  border: `1px solid ${acc.border}`,
+                                  background: isMyRoleCard ? "#FFFBEB" : acc.bg,
+                                  border: isMyRoleCard ? "2px solid #D97706" : `1px solid ${acc.border}`,
+                                  boxShadow: isMyRoleCard ? "0 4px 12px rgba(217, 119, 6, 0.14)" : undefined,
                                   borderRadius: "10px",
                                   padding: "9px 11px",
                                   display: "flex",
@@ -443,16 +458,16 @@ export function OfficialDocument({ masses, onBack }: OfficialDocumentProps) {
                                   style={{
                                     alignSelf: "flex-start",
                                     fontSize: "0.66rem",
-                                    fontWeight: 800,
+                                    fontWeight: 900,
                                     textTransform: "uppercase",
                                     letterSpacing: "0.05em",
-                                    color: acc.text,
-                                    background: acc.badgeBg,
-                                    padding: "2px 7px",
+                                    color: isMyRoleCard ? "#92400E" : acc.text,
+                                    background: isMyRoleCard ? "#FDE68A" : acc.badgeBg,
+                                    padding: "2px 8px",
                                     borderRadius: "6px",
                                   }}
                                 >
-                                  {isFullRow && info.names.length > 1 && roleName === "Auxiliar"
+                                  {isFullRow && info.items.length > 1 && roleName === "Auxiliar"
                                     ? "Auxiliares"
                                     : roleName}
                                 </span>
@@ -464,23 +479,24 @@ export function OfficialDocument({ masses, onBack }: OfficialDocumentProps) {
                                     alignItems: "center",
                                   }}
                                 >
-                                  {info.names.map((personName, nIdx) => (
+                                  {info.items.map((person, nIdx) => (
                                     <span
-                                      key={`${personName}-${nIdx}`}
+                                      key={`${person.label}-${nIdx}`}
                                       style={{
                                         display: "inline-block",
                                         whiteSpace: "nowrap",
                                         fontSize: "0.85rem",
-                                        fontWeight: 700,
-                                        color: theme.colors.textMain,
-                                        background: "#FAF8F5",
-                                        border: `1px solid ${theme.colors.borderLight}`,
+                                        fontWeight: person.isMe ? 900 : 700,
+                                        color: person.isMe ? "#FFFDF7" : theme.colors.textMain,
+                                        background: person.isMe ? theme.colors.primaryGradient : "#FAF8F5",
+                                        border: person.isMe ? "1.5px solid #C8A46B" : `1px solid ${theme.colors.borderLight}`,
                                         borderRadius: "8px",
                                         padding: "3px 10px",
                                         lineHeight: 1.3,
+                                        boxShadow: person.isMe ? "0 2px 6px rgba(74, 50, 34, 0.22)" : undefined,
                                       }}
                                     >
-                                      {personName}
+                                      {person.isMe ? `★ ${person.label}` : person.label}
                                     </span>
                                   ))}
                                 </div>
