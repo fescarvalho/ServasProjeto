@@ -24,21 +24,7 @@ const getRolePriority = (role: string) => {
   return 99;
 };
 
-const getRoleAccent = (role: string) => {
-  const normalized = role
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-
-  if (normalized.includes("cerimonia")) {
-    return { bg: "#FFFBEB", border: "#FDE68A", badgeBg: "#FEF3C7", text: "#92400E" };
-  }
-  if (normalized.includes("librifer")) {
-    return { bg: "#FAF6F0", border: "#E5DEC9", badgeBg: "#EFE8DC", text: "#4A3222" };
-  }
-  if (normalized.includes("turifer") || normalized.includes("navet")) {
-    return { bg: "#FDF8F3", border: "#E6D5C3", badgeBg: "#F5E6D3", text: "#7C2D12" };
-  }
+const getRoleAccent = () => {
   return { bg: "#FFFFFF", border: "#EAE3D5", badgeBg: "#F7F5F0", text: "#5A4332" };
 };
 
@@ -434,7 +420,7 @@ export function OfficialDocument({ masses, onBack, currentUserId }: OfficialDocu
                           }}
                         >
                           {orderedRoles.map(([roleName, info]) => {
-                            const acc = getRoleAccent(roleName);
+                            const acc = getRoleAccent();
                             const isFullRow =
                               roleName.toLowerCase().includes("auxiliar") || info.items.length > 1;
                             const isMyRoleCard = info.hasMe;
