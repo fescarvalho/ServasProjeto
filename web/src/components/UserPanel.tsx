@@ -143,6 +143,8 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
   const { toasts, remove, show } = useToast();
 
   const [showWinnerModal, setShowWinnerModal] = useState(false);
+  const [showPreReleasePopup, setShowPreReleasePopup] = useState(false);
+  const [isPreReleaseWindow, setIsPreReleaseWindow] = useState(false);
   const [pendingPrize, setPendingPrize] = useState<MyPendingPrizeResponse | null>(null);
   const [scaleRules, setScaleRules] = useState<ScaleRulesConfig>({
     autoReleaseEnabled: true,
@@ -977,6 +979,68 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
     }
   }, [masses, onUpdate]);
 
+  // Lembrete automático de Segunda-feira ANTES das 19h ao entrar/logar no app
+  useEffect(() => {
+    if (!user?.id || !scaleRules.autoReleaseEnabled) {
+      setIsPreReleaseWindow(false);
+      setShowPreReleasePopup(false);
+      return;
+    }
+
+    const releaseDay = scaleRules.releaseDayOfWeek ?? 1; // 1 = Segunda-feira
+    const releaseTime = /^\d{2}:\d{2}$/.test(scaleRules.releaseTime || "")
+      ? scaleRules.releaseTime
+      : "19:00";
+
+    const evaluatePreReleaseReminder = () => {
+      const now = new Date();
+      const brNow = new Date(now.toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
+      const dayKey = now.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+      const hhMm = `${String(brNow.getHours()).padStart(2, "0")}:${String(brNow.getMinutes()).padStart(2, "0")}`;
+
+      const inWindow = brNow.getDay() === releaseDay && hhMm < releaseTime;
+      setIsPreReleaseWindow(inWindow);
+
+      if (!inWindow) {
+        setShowPreReleasePopup(false);
+        return;
+      }
+
+      const sessionKey = `servas_pre19h_seen_${dayKey}_${user.id}`;
+      try {
+        if (!sessionStorage.getItem(sessionKey)) {
+          setShowPreReleasePopup(true);
+        }
+      } catch {
+        setShowPreReleasePopup(true);
+      }
+    };
+
+    evaluatePreReleaseReminder();
+    const timer = setInterval(evaluatePreReleaseReminder, 30 * 1000);
+    return () => clearInterval(timer);
+  }, [user?.id, scaleRules.autoReleaseEnabled, scaleRules.releaseDayOfWeek, scaleRules.releaseTime]);
+
+  const handleDismissPreReleasePopup = () => {
+    const dayKey = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    try {
+      sessionStorage.setItem(`servas_pre19h_seen_${dayKey}_${user.id}`, "1");
+    } catch {
+      // ignore
+    }
+    setShowPreReleasePopup(false);
+  };
+
+  const handleUserLogout = () => {
+    const dayKey = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    try {
+      sessionStorage.removeItem(`servas_pre19h_seen_${dayKey}_${user.id}`);
+    } catch {
+      // ignore
+    }
+    onLogout();
+  };
+
   // Contagem de escalas confirmadas regulares (não-substituição e fora de Semana Santa / Novenário) por semana e mês
   const myQuotaUsage = useMemo(() => {
     const byMonth: Record<string, number> = {};
@@ -1320,6 +1384,104 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
           />
         )}
       </Suspense>
+
+      {/* MODAL AUTOMÁTICO DE SEGUNDA-FEIRA (ANTES DAS 19H): LEMBRETE DE ABERTURA DAS ESCALAS */}
+      {showPreReleasePopup && (
+        <div
+          onClick={handleDismissPreReleasePopup}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(24, 14, 8, 0.72)",
+            zIndex: 10025,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "18px",
+            backdropFilter: "blur(4px)",
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: "linear-gradient(160deg, #FFFDF9 0%, #FAF5EC 100%)",
+              width: "100%",
+              maxWidth: "380px",
+              borderRadius: "20px",
+              padding: "24px 20px 20px",
+              border: "2px solid #C8A46B",
+              boxShadow: "0 20px 50px rgba(44, 26, 16, 0.4)",
+              textAlign: "center",
+              position: "relative",
+              boxSizing: "border-box",
+            }}
+          >
+            <div
+              style={{
+                width: 56,
+                height: 56,
+                borderRadius: "16px",
+                background: "linear-gradient(135deg, #4A3222 0%, #6A4932 100%)",
+                border: "1.5px solid #D4A44C",
+                color: "#FDE68A",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: "12px",
+                boxShadow: "0 6px 16px rgba(74, 50, 34, 0.22)",
+              }}
+            >
+              <Clock size={28} />
+            </div>
+
+            <div
+              style={{
+                display: "inline-block",
+                background: "#FEF3C7",
+                color: "#92400E",
+                border: "1px solid #FDE68A",
+                borderRadius: "999px",
+                padding: "3px 11px",
+                fontSize: "0.68rem",
+                fontWeight: 800,
+                textTransform: "uppercase",
+                letterSpacing: "0.06em",
+                marginBottom: "8px",
+              }}
+            >
+              ⏰ Lembrete de Segunda-feira
+            </div>
+
+            <h3 style={{ margin: "0 0 8px 0", color: "#3B2314", fontSize: "1.22rem", fontWeight: 900 }}>
+              Escalas Abrem Hoje às {scaleRules.releaseTime || "19:00"}!
+            </h3>
+
+            <p style={{ margin: "0 0 18px 0", color: "#5C4028", fontSize: "0.88rem", lineHeight: 1.5, fontWeight: 600 }}>
+              Olá, <strong>{formatServoName(user.name, user.id)}</strong>! Hoje às{" "}
+              <strong>{scaleRules.releaseTime || "19:00"}</strong> abrem automaticamente as inscrições para as missas da semana. Fique atento(a) para garantir seus horários!
+            </p>
+
+            <button
+              type="button"
+              onClick={handleDismissPreReleasePopup}
+              style={{
+                width: "100%",
+                padding: "12px",
+                borderRadius: "11px",
+                border: "none",
+                background: theme.colors.primaryGradient,
+                color: "#FFFFFF",
+                fontWeight: 900,
+                fontSize: "0.92rem",
+                cursor: "pointer",
+                boxShadow: theme.colors.shadowPrimary,
+              }}
+            >
+              Entendi, vou lembrar!
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* MODAL DE EXPORTAÇÃO PARA AGENDA DO CELULAR */}
       {calendarModalMass && (
@@ -1701,7 +1863,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
             </button>
           </div>
           <button
-            onClick={onLogout}
+            onClick={handleUserLogout}
             className="tab-btn logout"
             style={{ flex: 1, display: "flex", flexDirection: isMobile ? "column" : "row", alignItems: "center", justifyContent: "center", gap: isMobile ? "2px" : "5px", padding: isMobile ? "6px 2px" : undefined, fontSize: isMobile ? "0.65rem" : "0.82rem", color: theme.colors.dangerDark }}
             title="Sair da conta"
@@ -1947,6 +2109,32 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
         </div>
       )}
 
+
+      {/* FAIXA LEMBRETE DE SEGUNDA-FEIRA ANTES DAS 19H */}
+      {isPreReleaseWindow && (
+        <div
+          className="no-print"
+          style={{
+            margin: "12px 15px 0 15px",
+            padding: "10px 14px",
+            borderRadius: "12px",
+            background: "linear-gradient(135deg, #FFFBEB 0%, #FEF3C7 100%)",
+            border: "1.5px solid #F59E0B",
+            color: "#78350F",
+            display: "flex",
+            alignItems: "center",
+            gap: "9px",
+            fontSize: "0.8rem",
+            fontWeight: 800,
+            boxShadow: "0 3px 10px rgba(217, 119, 6, 0.12)",
+          }}
+        >
+          <Clock size={17} color="#B45309" style={{ flexShrink: 0 }} />
+          <span>
+            Hoje às <strong>{scaleRules.releaseTime || "19:00"}</strong> abrem automaticamente as inscrições das escalas da semana!
+          </span>
+        </div>
+      )}
 
       {/* BANNER DE PREMIAÇÃO DO MÊS (EXIBIDO APENAS ENQUANTO O BALÃO AINDA NÃO FOI ESTOURADO) */}
       {pendingPrize?.eligible && !pendingPrize.alreadyClaimed && (
