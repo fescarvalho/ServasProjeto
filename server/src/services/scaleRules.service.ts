@@ -14,6 +14,9 @@ export interface ScaleRulesConfig {
     veteranCutoffDate: string; // "YYYY-MM-DD" — investidos antes desta data (ou sem data) = Veteranos; >= data = Novos
     newServoReleaseDayOfWeek: number; // 0 = Domingo, 1 = Segunda, ..., 6 = Sábado (Novos servos)
     newServoReleaseTime: string; // "HH:MM" (fuso America/Sao_Paulo — Novos servos)
+    veteranLimitPerMassEnabled: boolean; // Limita quantas veteranas podem pegar cada escala até a repescagem (24h)
+    maxVeteransPerMass: number; // Padrão: 2 (para escalas de 3+ vagas)
+    maxVeteransPerTwoServerMass: number; // Padrão: 1 (para comunidades de 2 vagas: São Francisco / Santa Terezinha)
     reserveEnabled: boolean; // Fila de espera / cadastro de reserva (desativado temporariamente por padrão)
     limitsEnabled: boolean;
     monthlyLimit: number; // padrão: 8
@@ -32,6 +35,9 @@ export const DEFAULT_SCALE_RULES: ScaleRulesConfig = {
     veteranCutoffDate: "2026-11-29", // Turma investida em 29/11/2026 em diante entra no 2º horário
     newServoReleaseDayOfWeek: 1, // Segunda-feira
     newServoReleaseTime: "19:30", // 19h30 (Novos servos)
+    veteranLimitPerMassEnabled: true,
+    maxVeteransPerMass: 2,
+    maxVeteransPerTwoServerMass: 1,
     reserveEnabled: false, // Desativado temporariamente conforme solicitação da coordenação
     limitsEnabled: true,
     monthlyLimit: 8,
@@ -64,6 +70,8 @@ function sanitizeRules(raw: any): ScaleRulesConfig {
         typeof raw?.newServoReleaseTime === "string" && /^\d{2}:\d{2}$/.test(raw.newServoReleaseTime.trim())
             ? raw.newServoReleaseTime.trim()
             : DEFAULT_SCALE_RULES.newServoReleaseTime;
+    const maxVet = Number(raw?.maxVeteransPerMass);
+    const maxVetTwo = Number(raw?.maxVeteransPerTwoServerMass);
     const monthly = Number(raw?.monthlyLimit);
     const weekly = Number(raw?.weeklyLimit);
     const unlockHours = Number(raw?.lastMinuteUnlockHours);
@@ -85,6 +93,18 @@ function sanitizeRules(raw: any): ScaleRulesConfig {
                 ? newDay
                 : DEFAULT_SCALE_RULES.newServoReleaseDayOfWeek,
         newServoReleaseTime: newTimeStr,
+        veteranLimitPerMassEnabled:
+            typeof raw?.veteranLimitPerMassEnabled === "boolean"
+                ? raw.veteranLimitPerMassEnabled
+                : DEFAULT_SCALE_RULES.veteranLimitPerMassEnabled,
+        maxVeteransPerMass:
+            Number.isInteger(maxVet) && maxVet >= 1 && maxVet <= 10
+                ? maxVet
+                : DEFAULT_SCALE_RULES.maxVeteransPerMass,
+        maxVeteransPerTwoServerMass:
+            Number.isInteger(maxVetTwo) && maxVetTwo >= 1 && maxVetTwo <= 5
+                ? maxVetTwo
+                : DEFAULT_SCALE_RULES.maxVeteransPerTwoServerMass,
         reserveEnabled:
             typeof raw?.reserveEnabled === "boolean"
                 ? raw.reserveEnabled
@@ -284,6 +304,21 @@ export function isNewServoByInvestiture(
         ? rules.veteranCutoffDate
         : DEFAULT_SCALE_RULES.veteranCutoffDate;
     return investitureDate >= cutoff;
+}
+
+/**
+ * Retorna o limite máximo de veteranas permitido em uma escala antes da janela de repescagem (24h):
+ * - Escalas/comunidades de até 2 vagas (São Francisco e Santa Terezinha): padrão 1 veterana
+ * - Escalas de 3 ou mais vagas (Santuário): padrão 2 veteranas
+ */
+export function getEffectiveVeteranLimitForMass(
+    maxServers: number,
+    rules: Pick<ScaleRulesConfig, "maxVeteransPerMass" | "maxVeteransPerTwoServerMass">
+): number {
+    if (maxServers <= 2) {
+        return rules.maxVeteransPerTwoServerMass >= 1 ? rules.maxVeteransPerTwoServerMass : 1;
+    }
+    return rules.maxVeteransPerMass >= 1 ? rules.maxVeteransPerMass : 2;
 }
 
 /**

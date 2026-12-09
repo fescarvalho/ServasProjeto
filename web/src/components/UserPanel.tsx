@@ -134,6 +134,14 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
       return null;
     }
   });
+  const [globalInvestitureDates, setGlobalInvestitureDates] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem("servas_investiture_map_v1");
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
   const [calendarModalMass, setCalendarModalMass] = useState<{ mass: Mass; roleLabel: string } | null>(null);
   const [notices, setNotices] = useState<Notice[]>(() => {
     try {
@@ -161,6 +169,9 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
     veteranCutoffDate: "2026-11-29",
     newServoReleaseDayOfWeek: 1,
     newServoReleaseTime: "19:30",
+    veteranLimitPerMassEnabled: true,
+    maxVeteransPerMass: 2,
+    maxVeteransPerTwoServerMass: 1,
     reserveEnabled: false,
     limitsEnabled: true,
     monthlyLimit: 8,
@@ -238,6 +249,12 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
         if (meta?.shortNames) {
           setGlobalShortNames(meta.shortNames, meta.shortNamesByFull);
           setShortNamesRev((v) => v + 1);
+        }
+        if (meta?.investitureDates) {
+          setGlobalInvestitureDates(meta.investitureDates);
+          try {
+            localStorage.setItem("servas_investiture_map_v1", JSON.stringify(meta.investitureDates));
+          } catch { }
         }
         if (meta && "myInvestitureDate" in meta) {
           const inv = meta.myInvestitureDate || null;
@@ -3281,6 +3298,39 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                               myGender === "M" &&
                               vagasRestantes > 0;
 
+                            // Cota máxima de veteranas por escala (2 nas de 3+ vagas; 1 nas comunidades de 2 vagas) até 24h antes
+                            const cutoffForTier =
+                              scaleRules.veteranCutoffDate && /^\d{4}-\d{2}-\d{2}$/.test(scaleRules.veteranCutoffDate)
+                                ? scaleRules.veteranCutoffDate
+                                : "2026-11-29";
+                            const veteranCap =
+                              mass.maxServers <= 2
+                                ? (scaleRules.maxVeteransPerTwoServerMass ?? 1)
+                                : (scaleRules.maxVeteransPerMass ?? 2);
+                            const confirmedVeteransCount = mass.signups
+                              ? mass.signups.filter((s: any) => {
+                                  if (s.status === "RESERVA") return false;
+                                  const sInv = globalInvestitureDates[s.userId];
+                                  const sIsNew = Boolean(
+                                    sInv && /^\d{4}-\d{2}-\d{2}$/.test(sInv) && sInv >= cutoffForTier
+                                  );
+                                  return !sIsNew;
+                                }).length
+                              : 0;
+                            const isVeteranCapActive =
+                              Boolean(scaleRules.staggeredReleaseEnabled) &&
+                              scaleRules.veteranLimitPerMassEnabled !== false;
+                            const isBlockedByVeteranCap =
+                              !jaEstouInscrita &&
+                              estaAberto &&
+                              !prazoEncerrado &&
+                              !lotado &&
+                              isVeteranCapActive &&
+                              !isMyTierNewServo &&
+                              !isFirstMaleForSolemnity &&
+                              hoursUntilMass > unlockWindowHours &&
+                              confirmedVeteransCount >= veteranCap;
+
                             const myUnavForDay = myUnavailabilities.find((u) => u.date === group.dateKey);
                             const isBlockedByUnav = !jaEstouInscrita && Boolean(myUnavForDay);
                             const isBlockedBySuspension = !jaEstouInscrita && isSuspendedForDate(group.dateKey);
@@ -3294,6 +3344,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                               isBlockedByUnav ||
                               isBlockedBySuspension ||
                               isBlockedByTuriferarioSlot ||
+                              isBlockedByVeteranCap ||
                               Boolean(limitBlockLabel) ||
                               isBlockedByFullNoReserve;
 
@@ -3328,6 +3379,9 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                             } else if (isBlockedByTuriferarioSlot) {
                               btnClass = "btn-disabled";
                               btnText = "🔥 VAGA RESERVADA P/ TURIFERÁRIO";
+                            } else if (isBlockedByVeteranCap) {
+                              btnClass = "btn-disabled";
+                              btnText = `⛪ VAGAS RESERVADAS P/ NOVOS (${confirmedVeteransCount}/${veteranCap} VETERANAS)`;
                             } else if (lotado && !scaleRules.reserveEnabled) {
                               btnClass = "btn-disabled";
                               btnText = "VAGAS ESGOTADAS";
@@ -3629,7 +3683,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                           boxShadow: "0 4px 12px rgba(217, 119, 6, 0.35)",
                                           border: "1px solid #F59E0B",
                                         }
-                                      : isBlockedByUnav || isBlockedBySuspension || Boolean(limitBlockLabel)
+                                      : isBlockedByUnav || isBlockedBySuspension || isBlockedByVeteranCap || Boolean(limitBlockLabel)
                                         ? { whiteSpace: "normal", lineHeight: 1.25 }
                                         : undefined
                                   }
@@ -3637,9 +3691,11 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                   {btnText}
                                 </button>
 
-                                {limitBlockLabel && scaleRules.lastMinuteUnlockHours > 0 && vagasRestantes > 0 && (
+                                {(limitBlockLabel || isBlockedByVeteranCap) && scaleRules.lastMinuteUnlockHours > 0 && vagasRestantes > 0 && (
                                   <div style={{ fontSize: "0.7rem", color: "#8C7360", textAlign: "center", marginTop: "-4px" }}>
-                                    💡 Se ainda sobrar vaga faltando {scaleRules.lastMinuteUnlockHours}h para a missa, a inscrição libera automaticamente.
+                                    💡 {isBlockedByVeteranCap
+                                      ? `Vagas reservadas para os novos servos. Faltando ${unlockWindowHours}h para a missa, se sobrar vaga, libera para todas!`
+                                      : `Se ainda sobrar vaga faltando ${scaleRules.lastMinuteUnlockHours}h para a missa, a inscrição libera automaticamente.`}
                                   </div>
                                 )}
 

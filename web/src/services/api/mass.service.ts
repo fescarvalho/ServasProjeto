@@ -21,6 +21,9 @@ export interface ScaleRulesConfig {
     veteranCutoffDate?: string;
     newServoReleaseDayOfWeek?: number;
     newServoReleaseTime?: string;
+    veteranLimitPerMassEnabled?: boolean;
+    maxVeteransPerMass?: number;
+    maxVeteransPerTwoServerMass?: number;
     reserveEnabled: boolean;
     limitsEnabled: boolean;
     monthlyLimit: number;

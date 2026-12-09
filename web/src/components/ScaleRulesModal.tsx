@@ -30,6 +30,9 @@ export function ScaleRulesModal({ onClose, onSaved }: ScaleRulesModalProps) {
         veteranCutoffDate: "2026-11-29",
         newServoReleaseDayOfWeek: 1,
         newServoReleaseTime: "19:30",
+        veteranLimitPerMassEnabled: true,
+        maxVeteransPerMass: 2,
+        maxVeteransPerTwoServerMass: 1,
         reserveEnabled: false,
         limitsEnabled: true,
         monthlyLimit: 8,
@@ -366,6 +369,107 @@ export function ScaleRulesModal({ onClose, onSaved }: ScaleRulesModalProps) {
                                                         required
                                                     />
                                                 </div>
+                                            </div>
+
+                                            {/* COTA MÁXIMA DE VETERANAS POR ESCALA */}
+                                            <div
+                                                style={{
+                                                    marginTop: "4px",
+                                                    padding: "10px",
+                                                    borderRadius: "9px",
+                                                    background: "#FFFFFF",
+                                                    border: "1px solid #E5DEC9",
+                                                    display: "flex",
+                                                    flexDirection: "column",
+                                                    gap: "8px",
+                                                }}
+                                            >
+                                                <label
+                                                    style={{
+                                                        display: "flex",
+                                                        alignItems: "center",
+                                                        gap: "8px",
+                                                        cursor: "pointer",
+                                                        fontWeight: 800,
+                                                        color: "#4A3222",
+                                                        fontSize: "0.78rem",
+                                                    }}
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={form.veteranLimitPerMassEnabled !== false}
+                                                        onChange={(e) =>
+                                                            setForm({
+                                                                ...form,
+                                                                veteranLimitPerMassEnabled: e.target.checked,
+                                                            })
+                                                        }
+                                                        style={{ width: 15, height: 15, cursor: "pointer" }}
+                                                    />
+                                                    <span>🛡️ Limitar Veteranas por Escala (reservar vagas p/ Novos)</span>
+                                                </label>
+
+                                                {form.veteranLimitPerMassEnabled !== false && (
+                                                    <>
+                                                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                                                            <div>
+                                                                <label
+                                                                    style={{
+                                                                        fontSize: "0.7rem",
+                                                                        fontWeight: 700,
+                                                                        color: "#5C4028",
+                                                                        display: "block",
+                                                                        marginBottom: "3px",
+                                                                    }}
+                                                                >
+                                                                    Máx. Veteranas (3+ vagas)
+                                                                </label>
+                                                                <input
+                                                                    type="number"
+                                                                    min={1}
+                                                                    max={10}
+                                                                    className="form-input"
+                                                                    value={form.maxVeteransPerMass ?? 2}
+                                                                    onChange={(e) =>
+                                                                        setForm({
+                                                                            ...form,
+                                                                            maxVeteransPerMass: Number(e.target.value),
+                                                                        })
+                                                                    }
+                                                                />
+                                                            </div>
+                                                            <div>
+                                                                <label
+                                                                    style={{
+                                                                        fontSize: "0.7rem",
+                                                                        fontWeight: 700,
+                                                                        color: "#5C4028",
+                                                                        display: "block",
+                                                                        marginBottom: "3px",
+                                                                    }}
+                                                                >
+                                                                    Máx. nas Comunidades (2 vagas)
+                                                                </label>
+                                                                <input
+                                                                    type="number"
+                                                                    min={1}
+                                                                    max={5}
+                                                                    className="form-input"
+                                                                    value={form.maxVeteransPerTwoServerMass ?? 1}
+                                                                    onChange={(e) =>
+                                                                        setForm({
+                                                                            ...form,
+                                                                            maxVeteransPerTwoServerMass: Number(e.target.value),
+                                                                        })
+                                                                    }
+                                                                />
+                                                            </div>
+                                                        </div>
+                                                        <div style={{ fontSize: "0.69rem", color: "#785A3C", lineHeight: 1.35 }}>
+                                                            Garante vagas abertas para os novos servos. Faltando <strong>{form.lastMinuteUnlockHours}h</strong> para a missa (repescagem), se ainda sobrar vaga, libera para todas!
+                                                        </div>
+                                                    </>
+                                                )}
                                             </div>
                                         </>
                                     )}

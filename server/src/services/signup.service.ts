@@ -6,7 +6,9 @@ import {
     checkMassLimitExemption,
     computeReleaseInfoForMass,
     computeStaggeredReleaseInfoForMass,
+    getEffectiveVeteranLimitForMass,
     getScaleRulesConfig,
+    isNewServoByInvestiture,
     toBrazilDateKey,
 } from "./scaleRules.service";
 
@@ -179,6 +181,29 @@ export async function toggleSignup(userId: string, massId: string, isAdmin: bool
             confirmedMalesCount === 0 &&
             isJoiningMale &&
             confirmedCount < mass.maxServers;
+
+        // Cota máxima de veteranas por escala (2 nas missas de 3+ vagas; 1 nas comunidades de 2 vagas) até a repescagem de 24h
+        if (
+            rules.staggeredReleaseEnabled &&
+            rules.veteranLimitPerMassEnabled &&
+            !isNewServo &&
+            !isFirstMaleForSolemnity &&
+            confirmedCount < mass.maxServers &&
+            hoursUntilMass > unlockWindowHours
+        ) {
+            const veteranCap = getEffectiveVeteranLimitForMass(mass.maxServers, rules);
+            const confirmedVeteransCount = mass.signups.filter(
+                (s) =>
+                    s.status === SIGNUP_STATUS.CONFIRMED &&
+                    !isNewServoByInvestiture(userMeta.investitureDates?.[s.userId], rules)
+            ).length;
+
+            if (confirmedVeteransCount >= veteranCap) {
+                throw new Error(
+                    `Cota de veteranas atingida nesta escala (${confirmedVeteransCount}/${veteranCap}). As demais vagas ficam reservadas para os novos servos — faltando ${unlockWindowHours}h para a missa, se sobrar vaga, libera para todas!`
+                );
+            }
+        }
 
         // Verifica limites mensais (6) e semanais (2), respeitando exceções litúrgicas, Turiferário de Solenidade e repescagem de 24h
         if (rules.limitsEnabled && !isFirstMaleForSolemnity) {

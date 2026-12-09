@@ -77,6 +77,7 @@ export async function getUserMeta(req: Request, res: Response) {
                     : {},
             myUnavailabilities: req.userId ? meta.unavailabilities[req.userId] || [] : [],
             mySuspension,
+            investitureDates: meta.investitureDates || {},
             myInvestitureDate,
             shortNames: shortNamesData.byId,
             shortNamesByFull: shortNamesData.byFullName,
