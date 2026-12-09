@@ -5,6 +5,7 @@ import {
     AUTO_RELEASE_START_WEEK_KEY,
     checkMassLimitExemption,
     computeReleaseInfoForMass,
+    computeStaggeredReleaseInfoForMass,
     getScaleRulesConfig,
     toBrazilDateKey,
 } from "./scaleRules.service";
@@ -54,9 +55,18 @@ export async function toggleSignup(userId: string, massId: string, isAdmin: bool
     }
 
     const now = new Date();
-    const rules = await getScaleRulesConfig();
+    const [rules, userMeta] = await Promise.all([
+        getScaleRulesConfig(),
+        getSystemUserMeta(),
+    ]);
     const manuallyClosedSet = new Set(rules.manuallyClosedMassIds || []);
-    const { releaseDate, weekCycleKey: targetWeekCycleKey } = computeReleaseInfoForMass(mass.date, rules);
+    const userInvestitureDate = userMeta.investitureDates?.[userId] || null;
+    const {
+        userReleaseDate,
+        latestReleaseDate,
+        weekCycleKey: targetWeekCycleKey,
+        isNewServo,
+    } = computeStaggeredReleaseInfoForMass(mass.date, rules, userInvestitureDate, isAdmin);
 
     const isAutoReleaseEligible =
         mass.date >= now &&
@@ -64,30 +74,36 @@ export async function toggleSignup(userId: string, massId: string, isAdmin: bool
         targetWeekCycleKey >= AUTO_RELEASE_START_WEEK_KEY &&
         !manuallyClosedSet.has(mass.id);
 
-    const isAutoOpenedNow =
+    const isFullyAutoOpenedNow =
         !mass.open &&
         isAutoReleaseEligible &&
-        now >= releaseDate;
+        now >= latestReleaseDate;
 
-    if (isAutoOpenedNow) {
+    if (isFullyAutoOpenedNow) {
         await prisma.mass.update({ where: { id: mass.id }, data: { open: true } }).catch(() => {});
     }
 
-    const isEffectivelyOpen = mass.open || isAutoOpenedNow;
+    const isEffectivelyOpenForUser =
+        mass.open || (isAutoReleaseEligible && now >= userReleaseDate);
 
     // Check if mass is open for signups (bypass for ADMIN)
-    if (!isEffectivelyOpen && !isAdmin) {
-        if (isAutoReleaseEligible && now < releaseDate) {
-            const relDay = releaseDate.toLocaleDateString("pt-BR", {
+    if (!isEffectivelyOpenForUser && !isAdmin) {
+        if (isAutoReleaseEligible && now < userReleaseDate) {
+            const relDay = userReleaseDate.toLocaleDateString("pt-BR", {
                 timeZone: "America/Sao_Paulo",
                 day: "2-digit",
                 month: "2-digit",
             });
-            const relTime = releaseDate.toLocaleTimeString("pt-BR", {
+            const relTime = userReleaseDate.toLocaleTimeString("pt-BR", {
                 timeZone: "America/Sao_Paulo",
                 hour: "2-digit",
                 minute: "2-digit",
             });
+            if (isNewServo) {
+                throw new Error(
+                    `Para a sua turma de investidura, as inscrições abrem automaticamente em ${relDay} às ${relTime}.`
+                );
+            }
             throw new Error(`Inscrições para esta semana abrem automaticamente em ${relDay} às ${relTime}.`);
         }
         throw new Error("Inscrições fechadas para esta missa.");
@@ -120,9 +136,8 @@ export async function toggleSignup(userId: string, massId: string, isAdmin: bool
     ).length;
 
     if (!isAdmin) {
-        const [suspension, userMeta, joiningUser] = await Promise.all([
-            getActiveScaleSuspension(userId, mass.date),
-            getSystemUserMeta(),
+        const [suspension, joiningUser] = await Promise.all([
+            getActiveScaleSuspension(userId, mass.date, userMeta),
             prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true } }),
         ]);
 

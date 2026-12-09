@@ -54,6 +54,7 @@ export async function getUserMeta(req: Request, res: Response) {
             }
         }
         const mySuspension = req.userId ? activeSuspensions[req.userId] || null : null;
+        const myInvestitureDate = req.userId ? meta.investitureDates?.[req.userId] || null : null;
 
         if (isAdmin) {
             return success(res, {
@@ -62,6 +63,8 @@ export async function getUserMeta(req: Request, res: Response) {
                 myUnavailabilities: req.userId ? meta.unavailabilities[req.userId] || [] : [],
                 suspensions: activeSuspensions,
                 mySuspension,
+                investitureDates: meta.investitureDates || {},
+                myInvestitureDate,
                 shortNames: shortNamesData.byId,
                 shortNamesByFull: shortNamesData.byFullName,
             });
@@ -74,6 +77,7 @@ export async function getUserMeta(req: Request, res: Response) {
                     : {},
             myUnavailabilities: req.userId ? meta.unavailabilities[req.userId] || [] : [],
             mySuspension,
+            myInvestitureDate,
             shortNames: shortNamesData.byId,
             shortNamesByFull: shortNamesData.byFullName,
         });
@@ -156,13 +160,13 @@ export async function getUsersListFull(req: Request, res: Response) {
  */
 export async function createUser(req: Request, res: Response) {
     try {
-        const { name, email, password, birthDate, role, gender } = req.body;
+        const { name, email, password, birthDate, investitureDate, role, gender } = req.body;
 
         if (!name || !email || !password) {
             return badRequest(res, "Nome, email e senha são obrigatórios");
         }
 
-        const user = await userService.createUser({ name, email, password, birthDate, role, gender });
+        const user = await userService.createUser({ name, email, password, birthDate, investitureDate, role, gender });
         return success(res, user, HTTP_STATUS.CREATED);
     } catch (err: any) {
         if (err.message === "EMAIL_EXISTS") {
@@ -179,9 +183,9 @@ export async function createUser(req: Request, res: Response) {
 export async function updateUser(req: Request, res: Response) {
     try {
         const id = req.params.id as string;
-        const { name, email, birthDate, role, gender } = req.body;
+        const { name, email, birthDate, investitureDate, role, gender } = req.body;
 
-        const user = await userService.updateUser(id, { name, email, birthDate, role, gender });
+        const user = await userService.updateUser(id, { name, email, birthDate, investitureDate, role, gender });
         return success(res, user);
     } catch (err) {
         if ((err as any).message === "EMAIL_EXISTS") {

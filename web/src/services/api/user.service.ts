@@ -18,6 +18,9 @@ export interface ServaData {
     email: string;
     role: string;
     birthDate: string | null;
+    investitureDate?: string | null;
+    endedServiceAt?: string | null;
+    reactivatedAt?: string | null;
     gender?: "M" | "F" | null;
     unavailabilities?: UnavailabilityItem[];
     suspension?: ScaleSuspension | null;
@@ -31,6 +34,8 @@ export interface UserMetadataResponse {
     myUnavailabilities?: UnavailabilityItem[];
     suspensions?: Record<string, ScaleSuspension>;
     mySuspension?: ScaleSuspension | null;
+    investitureDates?: Record<string, string>;
+    myInvestitureDate?: string | null;
     shortNames?: Record<string, string>;
     shortNamesByFull?: Record<string, string>;
 }
@@ -87,6 +92,7 @@ export async function createServa(data: {
     email: string;
     password: string;
     birthDate?: string;
+    investitureDate?: string | null;
     role?: string;
     gender?: "M" | "F" | "";
 }): Promise<ServaData> {
@@ -99,7 +105,14 @@ export async function createServa(data: {
  */
 export async function updateServa(
     id: string,
-    data: { name?: string; email?: string; birthDate?: string; role?: string; gender?: "M" | "F" | "" }
+    data: {
+        name?: string;
+        email?: string;
+        birthDate?: string;
+        investitureDate?: string | null;
+        role?: string;
+        gender?: "M" | "F" | "";
+    }
 ): Promise<ServaData> {
     const response = await apiClient.put<ServaData>(`/users/${id}`, data);
     return response.data;

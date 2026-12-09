@@ -26,7 +26,7 @@ export async function recordUserAccess(
     name?: string | null
 ): Promise<boolean> {
     if (!userId) return false;
-    if (!role || role === "ADMIN" || role === "em_formacao" || role === "INATIVO") {
+    if (!role || role === "ADMIN" || role === "em_formacao" || role === "INATIVO" || role === "ENCERRADO") {
         return false;
     }
     const cleanEmail = (email || "").trim().toLowerCase();
@@ -133,6 +133,10 @@ export async function login(data: LoginData): Promise<UserResponse | null> {
         } catch (migrateErr: any) {
             console.error("[Auth] Falha ao migrar senha para bcrypt:", migrateErr?.message);
         }
+    }
+
+    if (user.role === "ENCERRADO") {
+        throw new Error("USER_ENCERRADO");
     }
 
     if (user.role === "INATIVO") {

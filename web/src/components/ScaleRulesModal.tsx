@@ -26,6 +26,10 @@ export function ScaleRulesModal({ onClose, onSaved }: ScaleRulesModalProps) {
         autoReleaseEnabled: true,
         releaseDayOfWeek: 1,
         releaseTime: "19:00",
+        staggeredReleaseEnabled: true,
+        veteranCutoffDate: "2026-11-29",
+        newServoReleaseDayOfWeek: 1,
+        newServoReleaseTime: "19:30",
         reserveEnabled: false,
         limitsEnabled: true,
         monthlyLimit: 8,
@@ -192,6 +196,12 @@ export function ScaleRulesModal({ onClose, onSaved }: ScaleRulesModalProps) {
                                     Libera automaticamente as missas dos próximos 7 dias no dia e horário escolhidos (você continua podendo abrir ou fechar missas manualmente no cadeado).
                                 </div>
 
+                                <div style={{ fontSize: "0.75rem", fontWeight: 800, color: "#4A3222", marginTop: "2px" }}>
+                                    {form.staggeredReleaseEnabled
+                                        ? "1º Horário — Veteranos (investidos antes da data de corte)"
+                                        : "Horário de Abertura (Todos os Servos)"}
+                                </div>
+
                                 <div style={{ display: "grid", gridTemplateColumns: "1fr 120px", gap: "10px" }}>
                                     <div>
                                         <label style={{ fontSize: "0.73rem", fontWeight: 700, color: "#5C4028", display: "block", marginBottom: "3px" }}>
@@ -221,6 +231,144 @@ export function ScaleRulesModal({ onClose, onSaved }: ScaleRulesModalProps) {
                                             required
                                         />
                                     </div>
+                                </div>
+
+                                {/* ABERTURA ESCALONADA POR DATA DE INVESTIDURA */}
+                                <div
+                                    style={{
+                                        marginTop: "4px",
+                                        padding: "11px 12px",
+                                        borderRadius: "11px",
+                                        background: "#FAF8F5",
+                                        border: "1px solid #E5DEC9",
+                                        display: "flex",
+                                        flexDirection: "column",
+                                        gap: "9px",
+                                    }}
+                                >
+                                    <label
+                                        style={{
+                                            display: "flex",
+                                            alignItems: "center",
+                                            gap: "9px",
+                                            cursor: "pointer",
+                                            fontWeight: 800,
+                                            color: "#4A3222",
+                                            fontSize: "0.82rem",
+                                        }}
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={Boolean(form.staggeredReleaseEnabled)}
+                                            onChange={(e) =>
+                                                setForm({
+                                                    ...form,
+                                                    staggeredReleaseEnabled: e.target.checked,
+                                                    veteranCutoffDate: form.veteranCutoffDate || "2026-11-29",
+                                                    newServoReleaseDayOfWeek:
+                                                        form.newServoReleaseDayOfWeek ?? form.releaseDayOfWeek,
+                                                    newServoReleaseTime: form.newServoReleaseTime || "19:30",
+                                                })
+                                            }
+                                            style={{ width: 16, height: 16, cursor: "pointer" }}
+                                        />
+                                        <span>⛪ Horário Diferenciado por Investidura (Veteranos × Novos)</span>
+                                    </label>
+
+                                    {form.staggeredReleaseEnabled && (
+                                        <>
+                                            <div>
+                                                <label
+                                                    style={{
+                                                        fontSize: "0.72rem",
+                                                        fontWeight: 700,
+                                                        color: "#5C4028",
+                                                        display: "block",
+                                                        marginBottom: "3px",
+                                                    }}
+                                                >
+                                                    Data de Corte da Última Investidura
+                                                </label>
+                                                <input
+                                                    type="date"
+                                                    className="form-input"
+                                                    value={form.veteranCutoffDate || "2026-11-29"}
+                                                    onChange={(e) =>
+                                                        setForm({ ...form, veteranCutoffDate: e.target.value })
+                                                    }
+                                                    required
+                                                />
+                                                <div
+                                                    style={{
+                                                        fontSize: "0.7rem",
+                                                        color: "#785A3C",
+                                                        marginTop: "4px",
+                                                        lineHeight: 1.35,
+                                                    }}
+                                                >
+                                                    Quem foi investido <strong>antes</strong> desta data (ou está com a data em branco) abre no <strong>1º horário</strong>. Quem tem data de investidura <strong>igual ou posterior</strong> abre no <strong>2º horário</strong> abaixo:
+                                                </div>
+                                            </div>
+
+                                            <div style={{ fontSize: "0.75rem", fontWeight: 800, color: "#4A3222" }}>
+                                                2º Horário — Novos Servos
+                                            </div>
+
+                                            <div style={{ display: "grid", gridTemplateColumns: "1fr 120px", gap: "10px" }}>
+                                                <div>
+                                                    <label
+                                                        style={{
+                                                            fontSize: "0.73rem",
+                                                            fontWeight: 700,
+                                                            color: "#5C4028",
+                                                            display: "block",
+                                                            marginBottom: "3px",
+                                                        }}
+                                                    >
+                                                        Dia da Semana
+                                                    </label>
+                                                    <select
+                                                        className="form-input"
+                                                        value={form.newServoReleaseDayOfWeek ?? form.releaseDayOfWeek}
+                                                        onChange={(e) =>
+                                                            setForm({
+                                                                ...form,
+                                                                newServoReleaseDayOfWeek: Number(e.target.value),
+                                                            })
+                                                        }
+                                                    >
+                                                        {WEEKDAYS.map((w) => (
+                                                            <option key={w.value} value={w.value}>
+                                                                {w.label}
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+                                                <div>
+                                                    <label
+                                                        style={{
+                                                            fontSize: "0.73rem",
+                                                            fontWeight: 700,
+                                                            color: "#5C4028",
+                                                            display: "block",
+                                                            marginBottom: "3px",
+                                                        }}
+                                                    >
+                                                        Horário
+                                                    </label>
+                                                    <input
+                                                        type="time"
+                                                        className="form-input"
+                                                        value={form.newServoReleaseTime || "19:30"}
+                                                        onChange={(e) =>
+                                                            setForm({ ...form, newServoReleaseTime: e.target.value })
+                                                        }
+                                                        required
+                                                    />
+                                                </div>
+                                            </div>
+                                        </>
+                                    )}
                                 </div>
                             </div>
 

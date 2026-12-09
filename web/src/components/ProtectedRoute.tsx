@@ -9,7 +9,7 @@ interface ProtectedRouteProps {
 }
 
 export function ProtectedRoute({ user, allowedRoles, disallowedRoles, redirectPath = "/" }: ProtectedRouteProps) {
-  if (!user || user.role === "INATIVO") {
+  if (!user || user.role === "INATIVO" || user.role === "ENCERRADO") {
     return <Navigate to="/login" replace />;
   }
 

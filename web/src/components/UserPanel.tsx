@@ -127,6 +127,13 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
       return null;
     }
   });
+  const [myInvestitureDate, setMyInvestitureDate] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(`servas_investiture_${user.id}`) || null;
+    } catch {
+      return null;
+    }
+  });
   const [calendarModalMass, setCalendarModalMass] = useState<{ mass: Mass; roleLabel: string } | null>(null);
   const [notices, setNotices] = useState<Notice[]>(() => {
     try {
@@ -150,6 +157,10 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
     autoReleaseEnabled: true,
     releaseDayOfWeek: 1,
     releaseTime: "19:00",
+    staggeredReleaseEnabled: true,
+    veteranCutoffDate: "2026-11-29",
+    newServoReleaseDayOfWeek: 1,
+    newServoReleaseTime: "19:30",
     reserveEnabled: false,
     limitsEnabled: true,
     monthlyLimit: 8,
@@ -227,6 +238,17 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
         if (meta?.shortNames) {
           setGlobalShortNames(meta.shortNames, meta.shortNamesByFull);
           setShortNamesRev((v) => v + 1);
+        }
+        if (meta && "myInvestitureDate" in meta) {
+          const inv = meta.myInvestitureDate || null;
+          setMyInvestitureDate(inv);
+          try {
+            if (inv) {
+              localStorage.setItem(`servas_investiture_${user.id}`, inv);
+            } else {
+              localStorage.removeItem(`servas_investiture_${user.id}`);
+            }
+          } catch { }
         }
         if (meta && "mySuspension" in meta) {
           const susp = meta.mySuspension || null;
@@ -979,7 +1001,34 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
     }
   }, [masses, onUpdate]);
 
-  // Lembrete automático de Segunda-feira ANTES das 19h ao entrar/logar no app
+  const isMyTierNewServo = useMemo(() => {
+    if (!scaleRules.staggeredReleaseEnabled) return false;
+    if (!myInvestitureDate || !/^\d{4}-\d{2}-\d{2}$/.test(myInvestitureDate)) return false;
+    const cutoff = /^\d{4}-\d{2}-\d{2}$/.test(scaleRules.veteranCutoffDate || "")
+      ? scaleRules.veteranCutoffDate!
+      : "2026-11-29";
+    return myInvestitureDate >= cutoff;
+  }, [scaleRules.staggeredReleaseEnabled, scaleRules.veteranCutoffDate, myInvestitureDate]);
+
+  const myEffectiveReleaseDay = isMyTierNewServo
+    ? (scaleRules.newServoReleaseDayOfWeek ?? scaleRules.releaseDayOfWeek ?? 1)
+    : (scaleRules.releaseDayOfWeek ?? 1);
+
+  const myEffectiveReleaseTime = useMemo(() => {
+    const candidate = isMyTierNewServo ? scaleRules.newServoReleaseTime : scaleRules.releaseTime;
+    return candidate && /^\d{2}:\d{2}$/.test(candidate)
+      ? candidate
+      : isMyTierNewServo
+        ? "19:30"
+        : "19:00";
+  }, [isMyTierNewServo, scaleRules.newServoReleaseTime, scaleRules.releaseTime]);
+
+  const myEffectiveReleaseDayShortLabel = useMemo(() => {
+    const shortNames = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+    return shortNames[myEffectiveReleaseDay] || "Seg";
+  }, [myEffectiveReleaseDay]);
+
+  // Lembrete automático de Segunda-feira ANTES do horário de abertura do servo ao entrar/logar no app
   useEffect(() => {
     if (!user?.id || !scaleRules.autoReleaseEnabled) {
       setIsPreReleaseWindow(false);
@@ -987,10 +1036,8 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
       return;
     }
 
-    const releaseDay = scaleRules.releaseDayOfWeek ?? 1; // 1 = Segunda-feira
-    const releaseTime = /^\d{2}:\d{2}$/.test(scaleRules.releaseTime || "")
-      ? scaleRules.releaseTime
-      : "19:00";
+    const releaseDay = myEffectiveReleaseDay;
+    const releaseTime = myEffectiveReleaseTime;
 
     const evaluatePreReleaseReminder = () => {
       const now = new Date();
@@ -1019,7 +1066,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
     evaluatePreReleaseReminder();
     const timer = setInterval(evaluatePreReleaseReminder, 30 * 1000);
     return () => clearInterval(timer);
-  }, [user?.id, scaleRules.autoReleaseEnabled, scaleRules.releaseDayOfWeek, scaleRules.releaseTime]);
+  }, [user?.id, scaleRules.autoReleaseEnabled, myEffectiveReleaseDay, myEffectiveReleaseTime]);
 
   const handleDismissPreReleasePopup = () => {
     const dayKey = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
@@ -1453,12 +1500,12 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
             </div>
 
             <h3 style={{ margin: "0 0 8px 0", color: "#3B2314", fontSize: "1.22rem", fontWeight: 900 }}>
-              Escalas Abrem Hoje às {scaleRules.releaseTime || "19:00"}!
+              Escalas Abrem Hoje às {myEffectiveReleaseTime}!
             </h3>
 
             <p style={{ margin: "0 0 18px 0", color: "#5C4028", fontSize: "0.88rem", lineHeight: 1.5, fontWeight: 600 }}>
               Olá, <strong>{formatServoName(user.name, user.id)}</strong>! Hoje às{" "}
-              <strong>{scaleRules.releaseTime || "19:00"}</strong> abrem automaticamente as inscrições para as missas da semana. Fique atento(a) para garantir seus horários!
+              <strong>{myEffectiveReleaseTime}</strong> abrem automaticamente as inscrições para as missas da semana. Fique atento(a) para garantir seus horários!
             </p>
 
             <button
@@ -2131,7 +2178,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
         >
           <Clock size={17} color="#B45309" style={{ flexShrink: 0 }} />
           <span>
-            Hoje às <strong>{scaleRules.releaseTime || "19:00"}</strong> abrem automaticamente as inscrições das escalas da semana!
+            Hoje às <strong>{myEffectiveReleaseTime}</strong> abrem automaticamente as inscrições das escalas da semana!
           </span>
         </div>
       )}
@@ -2874,7 +2921,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                   <div style={{ fontSize: "0.68rem", color: "#8C7360", textAlign: "center", fontWeight: 600 }}>
                     {quotaSummary.activeWeekExempt
                       ? `✨ ${quotaSummary.activeWeekExempt}: limites liberados!`
-                      : `⏰ Abertura semanal: Seg às ${scaleRules.releaseTime} • 🔓 Repescagem livre ${scaleRules.lastMinuteUnlockHours}h antes`}
+                      : `⏰ Sua abertura: ${myEffectiveReleaseDayShortLabel} às ${myEffectiveReleaseTime} • 🔓 Repescagem livre ${scaleRules.lastMinuteUnlockHours}h antes`}
                   </div>
                 </div>
               </div>

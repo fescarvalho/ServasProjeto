@@ -55,7 +55,7 @@ export async function getActiveNotices() {
     }
 
     const activeUsers = await prisma.user.findMany({
-        where: { role: { notIn: ["INATIVO", "ADMIN"] } },
+        where: { role: { notIn: ["INATIVO", "ENCERRADO", "ADMIN"] } },
         select: { id: true, name: true, email: true, birthDate: true },
     });
 

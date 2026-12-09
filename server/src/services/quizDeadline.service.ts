@@ -271,7 +271,7 @@ export async function getQuizPointsByUser(opts: {
 
   for (const r of results) {
     const u = r.user;
-    if (!u || u.role === "ADMIN" || u.role === "INATIVO" || u.role === "em_formacao") continue;
+    if (!u || u.role === "ADMIN" || u.role === "INATIVO" || u.role === "ENCERRADO" || u.role === "em_formacao") continue;
     if (excludedEmails.has(u.email)) continue;
 
     const meta = r.answers && typeof r.answers === "object" ? (r.answers as any).__meta : undefined;

@@ -246,7 +246,7 @@ export async function computeRawMonthRanking(
         for (const signup of mass.signups) {
             if (signup.status === "RESERVA") continue;
             const u = signup.user;
-            if (!u || u.role === "ADMIN" || u.role === "INATIVO") continue;
+            if (!u || u.role === "ADMIN" || u.role === "INATIVO" || u.role === "ENCERRADO") continue;
             if (["teste@servas.com", "formacao@serva.com", "formacao2026@servos.com"].includes(u.email)) {
                 continue;
             }
@@ -823,7 +823,7 @@ export async function createManualBalloonGrant(data: {
         where: { id: data.userId },
         select: { id: true, name: true, role: true },
     });
-    if (!user || user.role === "INATIVO") {
+    if (!user || user.role === "INATIVO" || user.role === "ENCERRADO") {
         throw new Error("Servo(a) não encontrado(a) ou inativo(a).");
     }
 

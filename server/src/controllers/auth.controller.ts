@@ -23,6 +23,11 @@ export async function login(req: Request, res: Response) {
                 error: "Seu acesso foi bloqueado automaticamente por ficar mais de 1 mês sem escalas. Procure a coordenação para reativar seu cadastro.",
             });
         }
+        if (error?.message === "USER_ENCERRADO") {
+            return res.status(403).json({
+                error: "Seu ciclo de serviço no altar foi encerrado. Obrigado por toda sua dedicação! Caso precise, procure a coordenação.",
+            });
+        }
         if (error?.message === "USER_INATIVO") {
             return res.status(403).json({
                 error: "Seu cadastro está inativo no momento. Procure a coordenação.",

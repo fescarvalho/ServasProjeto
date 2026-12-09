@@ -17,6 +17,10 @@ export interface ScaleRulesConfig {
     autoReleaseEnabled: boolean;
     releaseDayOfWeek: number;
     releaseTime: string;
+    staggeredReleaseEnabled?: boolean;
+    veteranCutoffDate?: string;
+    newServoReleaseDayOfWeek?: number;
+    newServoReleaseTime?: string;
     reserveEnabled: boolean;
     limitsEnabled: boolean;
     monthlyLimit: number;

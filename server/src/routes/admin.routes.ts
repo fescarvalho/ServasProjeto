@@ -68,7 +68,7 @@ router.get("/logs", authMiddleware, async (req, res) => {
             where: {
                 user: {
                     role: {
-                        notIn: ["ADMIN", "em_formacao", "INATIVO"],
+                        notIn: ["ADMIN", "em_formacao", "INATIVO", "ENCERRADO"],
                     },
                     email: {
                         notIn: ["teste@servas.com", "formacao@serva.com", "formacao2026@servos.com"],

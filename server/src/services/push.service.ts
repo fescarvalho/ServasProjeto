@@ -68,7 +68,7 @@ export async function sendPushToAllActiveServos(payload: PushNotificationPayload
     const subs = await prisma.pushSubscription.findMany({
       where: {
         user: {
-          role: { notIn: ["INATIVO", "ADMIN"] },
+          role: { notIn: ["INATIVO", "ENCERRADO", "ADMIN"] },
           email: { notIn: EXCLUDED_PUSH_EMAILS },
         },
       },

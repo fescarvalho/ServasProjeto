@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import * as massService from "../services/mass.service";
 import { getScaleRulesConfig, saveScaleRulesConfig } from "../services/scaleRules.service";
+import { prisma } from "../config/database";
 import { success, error } from "../utils/response.utils";
 import { HTTP_STATUS } from "../constants";
 
@@ -29,7 +30,12 @@ export async function updateScaleRules(req: Request, res: Response) {
  */
 export async function getMasses(req: Request, res: Response) {
     try {
-        const masses = await massService.getAllMasses();
+        let isAdmin = (req as any).currentUser?.role === "ADMIN";
+        if (!isAdmin && req.userId && !(req as any).currentUser) {
+            const u = await prisma.user.findUnique({ where: { id: req.userId }, select: { role: true } });
+            isAdmin = u?.role === "ADMIN";
+        }
+        const masses = await massService.getAllMasses(req.userId, isAdmin);
         return success(res, masses);
     } catch (err) {
         console.error("Get masses error:", err);

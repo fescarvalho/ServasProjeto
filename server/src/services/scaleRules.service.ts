@@ -8,8 +8,12 @@ export const AUTO_RELEASE_START_WEEK_KEY = "2026-12-07";
 
 export interface ScaleRulesConfig {
     autoReleaseEnabled: boolean;
-    releaseDayOfWeek: number; // 0 = Domingo, 1 = Segunda, ..., 6 = Sábado
-    releaseTime: string; // "HH:MM" (fuso America/Sao_Paulo)
+    releaseDayOfWeek: number; // 0 = Domingo, 1 = Segunda, ..., 6 = Sábado (Veteranos / Padrão)
+    releaseTime: string; // "HH:MM" (fuso America/Sao_Paulo — Veteranos / Padrão)
+    staggeredReleaseEnabled: boolean; // Horário diferenciado por turma de investidura
+    veteranCutoffDate: string; // "YYYY-MM-DD" — investidos antes desta data (ou sem data) = Veteranos; >= data = Novos
+    newServoReleaseDayOfWeek: number; // 0 = Domingo, 1 = Segunda, ..., 6 = Sábado (Novos servos)
+    newServoReleaseTime: string; // "HH:MM" (fuso America/Sao_Paulo — Novos servos)
     reserveEnabled: boolean; // Fila de espera / cadastro de reserva (desativado temporariamente por padrão)
     limitsEnabled: boolean;
     monthlyLimit: number; // padrão: 8
@@ -23,7 +27,11 @@ export interface ScaleRulesConfig {
 export const DEFAULT_SCALE_RULES: ScaleRulesConfig = {
     autoReleaseEnabled: true,
     releaseDayOfWeek: 1, // Segunda-feira
-    releaseTime: "19:00", // 19h00
+    releaseTime: "19:00", // 19h00 (Veteranos / investidas antes)
+    staggeredReleaseEnabled: true,
+    veteranCutoffDate: "2026-11-29", // Turma investida em 29/11/2026 em diante entra no 2º horário
+    newServoReleaseDayOfWeek: 1, // Segunda-feira
+    newServoReleaseTime: "19:30", // 19h30 (Novos servos)
     reserveEnabled: false, // Desativado temporariamente conforme solicitação da coordenação
     limitsEnabled: true,
     monthlyLimit: 8,
@@ -47,6 +55,15 @@ function sanitizeRules(raw: any): ScaleRulesConfig {
     const timeStr = typeof raw?.releaseTime === "string" && /^\d{2}:\d{2}$/.test(raw.releaseTime.trim())
         ? raw.releaseTime.trim()
         : DEFAULT_SCALE_RULES.releaseTime;
+    const cutoffStr =
+        typeof raw?.veteranCutoffDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.veteranCutoffDate.trim())
+            ? raw.veteranCutoffDate.trim()
+            : DEFAULT_SCALE_RULES.veteranCutoffDate;
+    const newDay = Number(raw?.newServoReleaseDayOfWeek);
+    const newTimeStr =
+        typeof raw?.newServoReleaseTime === "string" && /^\d{2}:\d{2}$/.test(raw.newServoReleaseTime.trim())
+            ? raw.newServoReleaseTime.trim()
+            : DEFAULT_SCALE_RULES.newServoReleaseTime;
     const monthly = Number(raw?.monthlyLimit);
     const weekly = Number(raw?.weeklyLimit);
     const unlockHours = Number(raw?.lastMinuteUnlockHours);
@@ -58,6 +75,16 @@ function sanitizeRules(raw: any): ScaleRulesConfig {
                 : DEFAULT_SCALE_RULES.autoReleaseEnabled,
         releaseDayOfWeek: Number.isInteger(day) && day >= 0 && day <= 6 ? day : DEFAULT_SCALE_RULES.releaseDayOfWeek,
         releaseTime: timeStr,
+        staggeredReleaseEnabled:
+            typeof raw?.staggeredReleaseEnabled === "boolean"
+                ? raw.staggeredReleaseEnabled
+                : DEFAULT_SCALE_RULES.staggeredReleaseEnabled,
+        veteranCutoffDate: cutoffStr,
+        newServoReleaseDayOfWeek:
+            Number.isInteger(newDay) && newDay >= 0 && newDay <= 6
+                ? newDay
+                : DEFAULT_SCALE_RULES.newServoReleaseDayOfWeek,
+        newServoReleaseTime: newTimeStr,
         reserveEnabled:
             typeof raw?.reserveEnabled === "boolean"
                 ? raw.reserveEnabled
@@ -240,4 +267,105 @@ export function computeReleaseInfoForMass(
     const releaseDate = new Date(`${weekCycleKey}T${timePart}:00-03:00`);
 
     return { releaseDate, weekCycleKey };
+}
+
+/**
+ * Define se um servo(a) entra no grupo de "Novos" (2º horário de abertura) ou "Veteranos" (1º horário):
+ * - Sem data preenchida ou investido ANTES de veteranCutoffDate => Veterano (false)
+ * - Com investitureDate >= veteranCutoffDate => Novo (true)
+ */
+export function isNewServoByInvestiture(
+    investitureDate: string | null | undefined,
+    rules: Pick<ScaleRulesConfig, "staggeredReleaseEnabled" | "veteranCutoffDate">
+): boolean {
+    if (!rules.staggeredReleaseEnabled) return false;
+    if (!investitureDate || !/^\d{4}-\d{2}-\d{2}$/.test(investitureDate)) return false;
+    const cutoff = /^\d{4}-\d{2}-\d{2}$/.test(rules.veteranCutoffDate || "")
+        ? rules.veteranCutoffDate
+        : DEFAULT_SCALE_RULES.veteranCutoffDate;
+    return investitureDate >= cutoff;
+}
+
+/**
+ * Calcula as janelas de abertura semanal escalonada (Veteranos vs Novos) para uma missa.
+ */
+export function computeStaggeredReleaseInfoForMass(
+    massDateInput: Date | string,
+    rules: Pick<
+        ScaleRulesConfig,
+        | "releaseDayOfWeek"
+        | "releaseTime"
+        | "staggeredReleaseEnabled"
+        | "veteranCutoffDate"
+        | "newServoReleaseDayOfWeek"
+        | "newServoReleaseTime"
+    >,
+    userInvestitureDate?: string | null,
+    isAdmin?: boolean
+): {
+    weekCycleKey: string;
+    veteranReleaseDate: Date;
+    newServoReleaseDate: Date;
+    userReleaseDate: Date;
+    earliestReleaseDate: Date;
+    latestReleaseDate: Date;
+    isNewServo: boolean;
+} {
+    const { releaseDate: veteranReleaseDate, weekCycleKey } = computeReleaseInfoForMass(massDateInput, rules);
+
+    if (!rules.staggeredReleaseEnabled) {
+        return {
+            weekCycleKey,
+            veteranReleaseDate,
+            newServoReleaseDate: veteranReleaseDate,
+            userReleaseDate: veteranReleaseDate,
+            earliestReleaseDate: veteranReleaseDate,
+            latestReleaseDate: veteranReleaseDate,
+            isNewServo: false,
+        };
+    }
+
+    const [cY, cM, cD] = weekCycleKey.split("-").map(Number);
+    const newDow =
+        Number.isInteger(rules.newServoReleaseDayOfWeek) &&
+        rules.newServoReleaseDayOfWeek >= 0 &&
+        rules.newServoReleaseDayOfWeek <= 6
+            ? rules.newServoReleaseDayOfWeek
+            : rules.releaseDayOfWeek;
+    const dayOffset = ((newDow - rules.releaseDayOfWeek) % 7 + 7) % 7;
+    const newReleaseUtcNoon = new Date(Date.UTC(cY, cM - 1, cD + dayOffset, 12, 0, 0));
+    const nY = newReleaseUtcNoon.getUTCFullYear();
+    const nM = String(newReleaseUtcNoon.getUTCMonth() + 1).padStart(2, "0");
+    const nD = String(newReleaseUtcNoon.getUTCDate()).padStart(2, "0");
+    const newServoYmd = `${nY}-${nM}-${nD}`;
+    const newTimePart = /^\d{2}:\d{2}$/.test(rules.newServoReleaseTime || "")
+        ? rules.newServoReleaseTime
+        : DEFAULT_SCALE_RULES.newServoReleaseTime;
+    const newServoReleaseDate = new Date(`${newServoYmd}T${newTimePart}:00-03:00`);
+
+    const earliestReleaseDate =
+        veteranReleaseDate.getTime() <= newServoReleaseDate.getTime()
+            ? veteranReleaseDate
+            : newServoReleaseDate;
+    const latestReleaseDate =
+        veteranReleaseDate.getTime() >= newServoReleaseDate.getTime()
+            ? veteranReleaseDate
+            : newServoReleaseDate;
+
+    const isNewServo = !isAdmin && isNewServoByInvestiture(userInvestitureDate, rules);
+    const userReleaseDate = isAdmin
+        ? earliestReleaseDate
+        : isNewServo
+          ? newServoReleaseDate
+          : veteranReleaseDate;
+
+    return {
+        weekCycleKey,
+        veteranReleaseDate,
+        newServoReleaseDate,
+        userReleaseDate,
+        earliestReleaseDate,
+        latestReleaseDate,
+        isNewServo,
+    };
 }

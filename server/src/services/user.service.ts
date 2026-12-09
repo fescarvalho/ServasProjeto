@@ -105,7 +105,7 @@ export async function getActiveShortNamesData(): Promise<{
     }
     const activeUsers = await prisma.user.findMany({
         where: {
-            role: { notIn: ["INATIVO", "ADMIN"] },
+            role: { notIn: ["INATIVO", "ENCERRADO", "ADMIN"] },
             email: { notIn: ["teste@servas.com", "formacao@serva.com", "formacao2026@servos.com"] },
         },
         select: { id: true, name: true },
@@ -133,6 +133,8 @@ export interface SystemUserMeta {
     unavailabilities: Record<string, UnavailabilityItem[]>;
     reactivatedAt?: Record<string, string>;
     suspensions?: Record<string, ScaleSuspension>;
+    investitureDates?: Record<string, string>; // userId -> "YYYY-MM-DD"
+    endedServiceAt?: Record<string, string>; // userId -> "YYYY-MM-DD"
 }
 
 export function getBrazilTodayStr(): string {
@@ -222,7 +224,7 @@ export async function getSystemUserMeta(): Promise<SystemUserMeta> {
         });
 
         if (!record) {
-            return { genders: {}, unavailabilities: {}, reactivatedAt: {}, suspensions: {} };
+            return { genders: {}, unavailabilities: {}, reactivatedAt: {}, suspensions: {}, investitureDates: {}, endedServiceAt: {} };
         }
 
         const jsonStr = record.text.slice(META_PREFIX.length);
@@ -232,13 +234,15 @@ export async function getSystemUserMeta(): Promise<SystemUserMeta> {
             unavailabilities: parsed.unavailabilities || {},
             reactivatedAt: parsed.reactivatedAt || {},
             suspensions: parsed.suspensions || {},
+            investitureDates: parsed.investitureDates || {},
+            endedServiceAt: parsed.endedServiceAt || {},
         };
         cachedUserMeta = result;
         cachedUserMetaExpiresAt = Date.now() + META_CACHE_TTL_MS;
         return result;
     } catch (err) {
         console.error("[UserMeta] Erro ao ler metadados:", err);
-        return { genders: {}, unavailabilities: {}, reactivatedAt: {}, suspensions: {} };
+        return { genders: {}, unavailabilities: {}, reactivatedAt: {}, suspensions: {}, investitureDates: {}, endedServiceAt: {} };
     }
 }
 
@@ -271,7 +275,7 @@ async function saveSystemUserMeta(meta: SystemUserMeta): Promise<void> {
 export async function getUsersList() {
     const [users, meta] = await Promise.all([
         prisma.user.findMany({
-            where: { role: { not: "INATIVO" } },
+            where: { role: { notIn: ["INATIVO", "ENCERRADO"] } },
             select: { id: true, name: true },
             orderBy: { name: "asc" },
         }),
@@ -281,6 +285,7 @@ export async function getUsersList() {
     return users.map((u) => ({
         ...u,
         gender: meta.genders[u.id] || null,
+        investitureDate: meta.investitureDates?.[u.id] || null,
         unavailabilities: meta.unavailabilities[u.id] || [],
     }));
 }
@@ -400,6 +405,9 @@ export async function getUsersListFull() {
             email: u.email,
             role: effectiveRole,
             birthDate: u.birthDate,
+            investitureDate: meta.investitureDates?.[u.id] || null,
+            endedServiceAt: meta.endedServiceAt?.[u.id] || null,
+            reactivatedAt: meta.reactivatedAt?.[u.id] || null,
             gender: meta.genders[u.id] || null,
             unavailabilities: meta.unavailabilities[u.id] || [],
             suspension,
@@ -426,6 +434,7 @@ export async function createUser(data: {
     email: string;
     password: string;
     birthDate?: string;
+    investitureDate?: string | null;
     role?: string;
     gender?: "M" | "F" | "";
 }) {
@@ -463,11 +472,22 @@ export async function createUser(data: {
     if (data.gender === "M" || data.gender === "F") {
         meta.genders[created.id] = data.gender;
     }
+    if (data.investitureDate && /^\d{4}-\d{2}-\d{2}$/.test(data.investitureDate.trim())) {
+        meta.investitureDates = meta.investitureDates || {};
+        meta.investitureDates[created.id] = data.investitureDate.trim();
+    }
+    if (data.role === "ENCERRADO") {
+        meta.endedServiceAt = meta.endedServiceAt || {};
+        meta.endedServiceAt[created.id] = getBrazilTodayStr();
+    }
     await saveSystemUserMeta(meta);
 
     return {
         ...created,
         gender: data.gender === "M" || data.gender === "F" ? data.gender : null,
+        investitureDate: meta.investitureDates?.[created.id] || null,
+        endedServiceAt: meta.endedServiceAt?.[created.id] || null,
+        reactivatedAt: meta.reactivatedAt?.[created.id] || null,
     };
 }
 
@@ -476,7 +496,14 @@ export async function createUser(data: {
  */
 export async function updateUser(
     id: string,
-    data: { name?: string; email?: string; birthDate?: string; role?: string; gender?: "M" | "F" | "" }
+    data: {
+        name?: string;
+        email?: string;
+        birthDate?: string;
+        investitureDate?: string | null;
+        role?: string;
+        gender?: "M" | "F" | "";
+    }
 ) {
     // Se estiver mudando email, verificar duplicidade
     if (data.email) {
@@ -517,13 +544,37 @@ export async function updateUser(
     if (data.role === "USER") {
         meta.reactivatedAt = meta.reactivatedAt || {};
         meta.reactivatedAt[id] = new Date().toISOString();
+        if (meta.endedServiceAt?.[id]) {
+            delete meta.endedServiceAt[id];
+        }
         metaChanged = true;
+    } else if (data.role === "ENCERRADO") {
+        meta.endedServiceAt = meta.endedServiceAt || {};
+        if (!meta.endedServiceAt[id]) {
+            meta.endedServiceAt[id] = getBrazilTodayStr();
+        }
+        metaChanged = true;
+    } else if (data.role === "INATIVO" || data.role === "em_formacao") {
+        if (meta.endedServiceAt?.[id]) {
+            delete meta.endedServiceAt[id];
+            metaChanged = true;
+        }
     }
     if (data.gender !== undefined) {
         if (data.gender === "M" || data.gender === "F") {
             meta.genders[id] = data.gender;
         } else {
             delete meta.genders[id];
+        }
+        metaChanged = true;
+    }
+    if (data.investitureDate !== undefined) {
+        meta.investitureDates = meta.investitureDates || {};
+        const trimmedInv = typeof data.investitureDate === "string" ? data.investitureDate.trim() : "";
+        if (trimmedInv && /^\d{4}-\d{2}-\d{2}$/.test(trimmedInv)) {
+            meta.investitureDates[id] = trimmedInv;
+        } else {
+            delete meta.investitureDates[id];
         }
         metaChanged = true;
     }
@@ -536,6 +587,9 @@ export async function updateUser(
     return {
         ...updated,
         gender: meta.genders[id] || null,
+        investitureDate: meta.investitureDates?.[id] || null,
+        endedServiceAt: meta.endedServiceAt?.[id] || null,
+        reactivatedAt: meta.reactivatedAt?.[id] || null,
     };
 }
 
@@ -691,6 +745,8 @@ export async function deleteUser(id: string) {
         delete meta.genders[id];
         delete meta.unavailabilities[id];
         if (meta.suspensions) delete meta.suspensions[id];
+        if (meta.investitureDates) delete meta.investitureDates[id];
+        if (meta.endedServiceAt) delete meta.endedServiceAt[id];
         await saveSystemUserMeta(meta);
     } catch (e) {
         console.error("[UserMeta] Erro ao limpar metadados do usuário removido:", e);

@@ -441,7 +441,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
   // ── CRUD DE SERVOS ──
   const [servasList, setServasList] = useState<ServaData[]>([]);
   const [servaSearch, setServaSearch] = useState("");
-  const [servaFilter, setServaFilter] = useState<"ALL" | "ACTIVE" | "SUSPENDED" | "FORMACAO" | "INATIVO" | "M" | "F">("ALL");
+  const [servaFilter, setServaFilter] = useState<"ALL" | "ACTIVE" | "SUSPENDED" | "FORMACAO" | "INATIVO" | "ENCERRADO" | "M" | "F">("ALL");
   const [servaSortByDays, setServaSortByDays] = useState(false);
   const [unavModalServa, setUnavModalServa] = useState<{ name: string; items: UnavailabilityItem[] } | null>(null);
   const [showAllUnavModal, setShowAllUnavModal] = useState(false);
@@ -469,11 +469,20 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
   const [suspensionLoading, setSuspensionLoading] = useState(false);
   const [showServaModal, setShowServaModal] = useState(false);
   const [editingServa, setEditingServa] = useState<ServaData | null>(null);
-  const [servaForm, setServaForm] = useState<{ name: string; email: string; password: string; birthDate: string; role: string; gender: "M" | "F" | "" }>({
+  const [servaForm, setServaForm] = useState<{
+    name: string;
+    email: string;
+    password: string;
+    birthDate: string;
+    investitureDate: string;
+    role: string;
+    gender: "M" | "F" | "";
+  }>({
     name: "",
     email: "",
     password: "",
     birthDate: "",
+    investitureDate: "",
     role: "USER",
     gender: "",
   });
@@ -631,12 +640,21 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
         email: serva.email,
         password: "",
         birthDate: serva.birthDate ? serva.birthDate.split("T")[0] : "",
+        investitureDate: serva.investitureDate ? serva.investitureDate.split("T")[0] : "",
         role: serva.role || "USER",
         gender: serva.gender || getUserGender(serva.id, serva.name) || "",
       });
     } else {
       setEditingServa(null);
-      setServaForm({ name: "", email: "", password: "", birthDate: "", role: "USER", gender: "" });
+      setServaForm({
+        name: "",
+        email: "",
+        password: "",
+        birthDate: "",
+        investitureDate: "",
+        role: "USER",
+        gender: "",
+      });
     }
     setServaError("");
     setShowServaModal(true);
@@ -652,6 +670,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
           name: servaForm.name,
           email: servaForm.email,
           birthDate: servaForm.birthDate || undefined,
+          investitureDate: servaForm.investitureDate || null,
           role: servaForm.role,
           gender: servaForm.gender,
         });
@@ -666,6 +685,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
           email: servaForm.email,
           password: servaForm.password,
           birthDate: servaForm.birthDate || undefined,
+          investitureDate: servaForm.investitureDate || null,
           role: servaForm.role,
           gender: servaForm.gender,
         });
@@ -682,11 +702,11 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
   }
 
   async function handleToggleActiveServa(serva: ServaData) {
-    const isCurrentlyInactive = serva.role === "INATIVO";
-    const nextRole = isCurrentlyInactive ? "USER" : "INATIVO";
-    const actionLabel = isCurrentlyInactive
-      ? `Reativar o acesso de "${serva.name}" ao aplicativo?`
-      : `Inativar "${serva.name}"?\n\nO cadastro e o histórico de presenças serão mantidos, mas esta pessoa não poderá acessar o aplicativo até ser reativada.`;
+    const isCurrentlyOffDuty = serva.role === "INATIVO" || serva.role === "ENCERRADO";
+    const nextRole = isCurrentlyOffDuty ? "USER" : "INATIVO";
+    const actionLabel = isCurrentlyOffDuty
+      ? `Reativar o acesso de "${serva.name}" ao aplicativo como Servo(a) Ativo(a)?`
+      : `Inativar "${serva.name}"?\n\nO cadastro e o histórico de presenças serão mantidos, a contagem de dias sem escala será pausada e esta pessoa não poderá acessar o aplicativo até ser reativada.`;
 
     if (!confirm(actionLabel)) return;
 
@@ -698,6 +718,25 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
     } catch (err) {
       console.error("Erro ao alterar status:", err);
       alert("Erro ao alterar status do membro.");
+    } finally {
+      setServaLoading(false);
+    }
+  }
+
+  async function handleEndServiceServa(serva: ServaData) {
+    const confirmed = confirm(
+      `Marcar que "${serva.name}" encerrou o serviço no altar (idade máxima ou retirada)?\n\n• O histórico de missas e presenças será preservado;\n• A contagem de dias sem escala será encerrada;\n• O acesso ao aplicativo será desativado.`
+    );
+    if (!confirmed) return;
+
+    try {
+      setServaLoading(true);
+      await updateServa(serva.id, { role: "ENCERRADO" });
+      await loadServas();
+      getUsersList().then(setAllUsers).catch(console.error);
+    } catch (err) {
+      console.error("Erro ao encerrar serviço:", err);
+      alert("Erro ao atualizar status do membro.");
     } finally {
       setServaLoading(false);
     }
@@ -1252,10 +1291,23 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
   };
 
   const getDaysWithoutScaleInfo = (serva: ServaData) => {
-    if (isExemptFromScaleTimeCount(serva)) {
+    // Para a contagem de dias sem escala quando o membro está Inativo, Encerrou o Serviço ou está Em Formação
+    if (
+      serva.role === "INATIVO" ||
+      serva.role === "ENCERRADO" ||
+      serva.role === "em_formacao" ||
+      isExemptFromScaleTimeCount(serva)
+    ) {
       return null;
     }
-    const refIso = serva.lastMassDate || serva.firstLoginDate;
+
+    const baseRefIso = serva.lastMassDate || serva.firstLoginDate;
+    const reactivatedIso = serva.reactivatedAt || null;
+    const useReactivatedRef = Boolean(
+      reactivatedIso && (!baseRefIso || new Date(reactivatedIso).getTime() > new Date(baseRefIso).getTime())
+    );
+    const refIso = useReactivatedRef ? reactivatedIso : baseRefIso;
+
     if (!refIso) {
       return {
         label: "Nunca escalado(a)",
@@ -1274,7 +1326,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
     const diffDays = Math.round((todayStart - refStart) / (1000 * 60 * 60 * 24));
     const dateBr = refDate.toLocaleDateString("pt-BR");
 
-    if (serva.lastMassDate && diffDays < 0) {
+    if (!useReactivatedRef && serva.lastMassDate && diffDays < 0) {
       return {
         label: `Escalado(a) (${refDate.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })})`,
         days: 0,
@@ -1289,11 +1341,17 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
     const shortDate = refDate.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
     const dayText =
       days === 0
-        ? "Escalado(a) hoje"
+        ? useReactivatedRef
+          ? "Reativado(a) hoje"
+          : "Escalado(a) hoje"
         : days === 1
           ? "1 dia sem escala"
           : `${days} dias sem escala`;
-    const suffix = serva.lastMassDate ? ` (${shortDate})` : " (1º acesso)";
+    const suffix = useReactivatedRef
+      ? ` (reativ. ${shortDate})`
+      : serva.lastMassDate
+        ? ` (${shortDate})`
+        : " (1º acesso)";
 
     let bg = "#FAF8F5";
     let color = "#5A4332";
@@ -1314,7 +1372,11 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
       bg,
       color,
       border,
-      tooltip: serva.lastMassDate ? `Última escala: ${dateBr}` : `Sem escalas desde o 1º acesso (${dateBr})`,
+      tooltip: useReactivatedRef
+        ? `Contagem reiniciada na reativação (${dateBr})`
+        : serva.lastMassDate
+          ? `Última escala: ${dateBr}`
+          : `Sem escalas desde o 1º acesso (${dateBr})`,
     };
   };
 
@@ -1347,7 +1409,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
       for (const s of mass.signups) {
         if ((s as any).status === "RESERVA" || s.present) continue;
         const servaObj = servasList.find((sv) => sv.id === s.userId);
-        if (servaObj && (servaObj.role === "INATIVO" || servaObj.role === "ADMIN")) continue;
+        if (servaObj && (servaObj.role === "INATIVO" || servaObj.role === "ENCERRADO" || servaObj.role === "ADMIN")) continue;
 
         const name = servaObj?.name || allUsers.find((u) => u.id === s.userId)?.name || s.user?.name || "Servo(a)";
         if (!byUser[s.userId]) {
@@ -1379,8 +1441,9 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
       if (servaFilter === "SUSPENDED") return Boolean(activeSusp);
       if (servaFilter === "FORMACAO") return s.role === "em_formacao";
       if (servaFilter === "INATIVO") return s.role === "INATIVO";
-      if (servaFilter === "M") return g === "M" && s.role !== "INATIVO";
-      if (servaFilter === "F") return g === "F" && s.role !== "INATIVO";
+      if (servaFilter === "ENCERRADO") return s.role === "ENCERRADO";
+      if (servaFilter === "M") return g === "M" && s.role !== "INATIVO" && s.role !== "ENCERRADO";
+      if (servaFilter === "F") return g === "F" && s.role !== "INATIVO" && s.role !== "ENCERRADO";
       return true;
     })
     .sort((a, b) => {
@@ -3720,9 +3783,15 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                       <input className="form-input" type="password" value={servaForm.password} onChange={(e) => setServaForm(p => ({ ...p, password: e.target.value }))} required />
                     </div>
                   )}
-                  <div className="form-group">
-                    <label>Data de Nascimento</label>
-                    <input className="form-input" type="date" value={servaForm.birthDate} onChange={(e) => setServaForm(p => ({ ...p, birthDate: e.target.value }))} />
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label>Data de Nascimento</label>
+                      <input className="form-input" type="date" value={servaForm.birthDate} onChange={(e) => setServaForm(p => ({ ...p, birthDate: e.target.value }))} />
+                    </div>
+                    <div className="form-group" style={{ margin: 0 }}>
+                      <label>Data de Investidura</label>
+                      <input className="form-input" type="date" value={servaForm.investitureDate} onChange={(e) => setServaForm(p => ({ ...p, investitureDate: e.target.value }))} />
+                    </div>
                   </div>
                   <div className="form-group">
                     <label>Sexo (Flexão de Cargos na Escala)</label>
@@ -3738,6 +3807,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                       <option value="USER">Servo(a) Ativo(a)</option>
                       <option value="em_formacao">Em Formação (Acesso ao AVA)</option>
                       <option value="INATIVO">Inativo(a) (Sem acesso ao app)</option>
+                      <option value="ENCERRADO">Encerrou o Serviço (Idade máxima / Retirada)</option>
                     </select>
                   </div>
                   <div style={{ display: "flex", gap: "8px", marginTop: "6px" }}>
@@ -3780,13 +3850,14 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
           <div style={{ display: "flex", gap: "6px", overflowX: "auto", paddingBottom: "8px", marginBottom: "10px", scrollbarWidth: "none" }}>
             {[
               { id: "ALL", label: `Todos (${servasList.length})` },
-              { id: "ACTIVE", label: `Ativos (${servasList.filter(s => s.role !== "em_formacao" && s.role !== "INATIVO").length})` },
+              { id: "ACTIVE", label: `Ativos (${servasList.filter(s => s.role !== "em_formacao" && s.role !== "INATIVO" && s.role !== "ENCERRADO").length})` },
               {
                 id: "SUSPENDED",
                 label: `Suspensos (${servasList.filter(s => suspensionsMap[s.id] && suspensionsMap[s.id].until >= todayBrStr).length})`,
               },
               { id: "FORMACAO", label: `Formação (${servasList.filter(s => s.role === "em_formacao").length})` },
               { id: "INATIVO", label: `Inativos (${servasList.filter(s => s.role === "INATIVO").length})` },
+              { id: "ENCERRADO", label: `Encerrados (${servasList.filter(s => s.role === "ENCERRADO").length})` },
               { id: "M", label: "Servos (M)" },
               { id: "F", label: "Servas (F)" },
             ].map((f) => (
@@ -3881,7 +3952,9 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                   .join("");
 
                 const isInactive = serva.role === "INATIVO";
-                const activeSusp = suspensionsMap[serva.id] && suspensionsMap[serva.id].until >= todayBrStr ? suspensionsMap[serva.id] : null;
+                const isEnded = serva.role === "ENCERRADO";
+                const isOffDuty = isInactive || isEnded;
+                const activeSusp = !isOffDuty && suspensionsMap[serva.id] && suspensionsMap[serva.id].until >= todayBrStr ? suspensionsMap[serva.id] : null;
                 const monthAbsInfo = monthlyAbsencesData.byUser[serva.id];
                 const daysInfo = getDaysWithoutScaleInfo(serva);
                 const age = getAgeFromBirthDate(serva.birthDate);
@@ -3890,14 +3963,14 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                   <div
                     key={serva.id}
                     className="servo-member-card"
-                    style={isInactive ? { opacity: 0.72, background: "#FAF8F5", borderStyle: "dashed" } : {}}
+                    style={isOffDuty ? { opacity: 0.76, background: "#FAF8F5", borderStyle: "dashed" } : {}}
                   >
                     <div style={{ display: "flex", gap: "10px", alignItems: "flex-start", minWidth: 0, flex: 1 }}>
-                      <div className="servo-avatar" style={isInactive ? { background: "#E5E7EB", color: "#6B7280", borderColor: "#D1D5DB" } : {}}>
+                      <div className="servo-avatar" style={isOffDuty ? { background: "#E5E7EB", color: "#6B7280", borderColor: "#D1D5DB" } : {}}>
                         {initials}
                       </div>
                       <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ fontWeight: 800, fontSize: "0.92rem", color: isInactive ? "#6B7280" : "#23170F", marginBottom: "2px", wordBreak: "break-word" }}>
+                        <div style={{ fontWeight: 800, fontSize: "0.92rem", color: isOffDuty ? "#6B7280" : "#23170F", marginBottom: "2px", wordBreak: "break-word" }}>
                           {serva.name}
                         </div>
                         <div style={{ fontSize: "0.76rem", color: "#6B7280", wordBreak: "break-all", marginBottom: "6px" }}>
@@ -3907,9 +3980,31 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                           <span style={{ background: "#F7F5F0", color: theme.colors.primary, border: `1px solid ${theme.colors.border}`, padding: "2px 7px", borderRadius: "6px", fontWeight: 700, fontSize: "0.68rem" }}>
                             {resolvedGender === "M" ? "Servo" : "Serva"}
                           </span>
-                          {isInactive ? (
+                          {isEnded ? (
+                            <span
+                              title={
+                                serva.endedServiceAt
+                                  ? `Encerrou o serviço em ${new Date(serva.endedServiceAt + "T12:00:00").toLocaleDateString("pt-BR")}`
+                                  : "Encerrou o serviço (idade máxima ou retirada)"
+                              }
+                              style={{
+                                background: "#F3EFEA",
+                                color: "#5C4028",
+                                border: "1px solid #D6C7B2",
+                                padding: "2px 7px",
+                                borderRadius: "6px",
+                                fontSize: "0.68rem",
+                                fontWeight: 800,
+                              }}
+                            >
+                              🕊️ Encerrou o Serviço
+                              {serva.endedServiceAt
+                                ? ` • ${new Date(serva.endedServiceAt + "T12:00:00").toLocaleDateString("pt-BR")}`
+                                : ""}
+                            </span>
+                          ) : isInactive ? (
                             <span style={{ background: "#FEE2E2", color: "#991B1B", padding: "2px 7px", borderRadius: "6px", fontSize: "0.68rem", fontWeight: 800 }}>
-                              Inativo(a) • Sem Acesso
+                              Inativo(a) • Contagem Pausada
                             </span>
                           ) : serva.role === "em_formacao" ? (
                             <span style={{ background: "#E0F2FE", color: "#0369A1", padding: "2px 7px", borderRadius: "6px", fontSize: "0.68rem", fontWeight: 700 }}>
@@ -3927,6 +4022,22 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                             >
                               🎂 {new Date(serva.birthDate.split("T")[0] + "T12:00:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}
                               {age !== null ? ` • ${age} ${age === 1 ? "ano" : "anos"}` : ""}
+                            </span>
+                          )}
+                          {serva.investitureDate && (
+                            <span
+                              title={`Data de Investidura: ${new Date(serva.investitureDate.split("T")[0] + "T12:00:00").toLocaleDateString("pt-BR")}`}
+                              style={{
+                                fontSize: "0.68rem",
+                                color: "#6B4F35",
+                                background: "#FBF7F0",
+                                border: "1px solid #E5D5BA",
+                                padding: "2px 7px",
+                                borderRadius: "6px",
+                                fontWeight: 700,
+                              }}
+                            >
+                              ⛪ Invest.: {new Date(serva.investitureDate.split("T")[0] + "T12:00:00").toLocaleDateString("pt-BR")}
                             </span>
                           )}
                           {daysInfo && (
@@ -4026,7 +4137,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                     </div>
 
                     <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
-                      {!isInactive && (
+                      {!isOffDuty && (
                         <button
                           type="button"
                           onClick={() => handleOpenSuspensionModal(serva.id, serva.name)}
@@ -4041,18 +4152,29 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                           <Ban size={15} />
                         </button>
                       )}
+                      {!isEnded && (
+                        <button
+                          type="button"
+                          onClick={() => handleEndServiceServa(serva)}
+                          className="btn-card-icon"
+                          style={{ background: "#F3EFEA", color: "#5C4028", borderColor: "#D6C7B2" }}
+                          title="Encerrou o serviço (idade máxima ou retirada)"
+                        >
+                          <LogOut size={15} />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => handleToggleActiveServa(serva)}
                         className="btn-card-icon"
                         style={
-                          isInactive
+                          isOffDuty
                             ? { background: "#DCFCE7", color: "#166534", borderColor: "#BBF7D0" }
                             : { background: "#FEF3C7", color: "#B45309", borderColor: "#FDE68A" }
                         }
-                        title={isInactive ? "Reativar acesso ao app" : "Inativar acesso ao app (sem excluir cadastro)"}
+                        title={isOffDuty ? "Reativar acesso ao app" : "Inativar acesso ao app (sem excluir cadastro)"}
                       >
-                        {isInactive ? <UserCheck size={15} /> : <UserX size={15} />}
+                        {isOffDuty ? <UserCheck size={15} /> : <UserX size={15} />}
                       </button>
                       <button
                         type="button"

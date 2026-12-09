@@ -3,10 +3,11 @@ import { parseDateTime, parseDeadline } from "../utils/date.utils";
 import {
     AUTO_RELEASE_START_WEEK_KEY,
     checkMassLimitExemption,
-    computeReleaseInfoForMass,
+    computeStaggeredReleaseInfoForMass,
     getScaleRulesConfig,
     saveScaleRulesConfig,
 } from "./scaleRules.service";
+import { getSystemUserMeta } from "./user.service";
 
 const PHOTO_DATA_PREFIX = "__MASS_PHOTO_DATA__:";
 const PHOTO_META_PREFIX = "__MASS_PHOTO_META__:";
@@ -157,8 +158,8 @@ export async function cleanupExpiredMassPhotos(force = false): Promise<Record<st
 /**
  * Get all masses with signups (select only necessary user fields to reduce mobile data payload by ~60%)
  */
-export async function getAllMasses() {
-    const [masses, photoMetaMap, rules] = await Promise.all([
+export async function getAllMasses(requestUserId?: string, isAdmin: boolean = false) {
+    const [masses, photoMetaMap, rules, userMeta] = await Promise.all([
         prisma.mass.findMany({
             include: {
                 signups: {
@@ -176,16 +177,22 @@ export async function getAllMasses() {
         }),
         cleanupExpiredMassPhotos(),
         getScaleRulesConfig(),
+        getSystemUserMeta(),
     ]);
 
     const now = new Date();
     const manuallyClosedSet = new Set(rules.manuallyClosedMassIds || []);
+    const userInvestitureDate = requestUserId ? userMeta.investitureDates?.[requestUserId] || null : null;
     const autoOpenedIds: string[] = [];
 
     const enriched = masses.map((m) => {
         const photoMeta = photoMetaMap[m.id];
         const isFutureMass = m.date >= now;
-        const { releaseDate, weekCycleKey } = computeReleaseInfoForMass(m.date, rules);
+        const {
+            userReleaseDate,
+            latestReleaseDate,
+            weekCycleKey,
+        } = computeStaggeredReleaseInfoForMass(m.date, rules, userInvestitureDate, isAdmin);
         const exemptInfo = checkMassLimitExemption(m.date, rules);
 
         const isAutoReleaseEligible =
@@ -195,14 +202,18 @@ export async function getAllMasses() {
             !manuallyClosedSet.has(m.id);
 
         let effectiveOpen = m.open;
-        if (!effectiveOpen && isAutoReleaseEligible && now >= releaseDate) {
+        if (!effectiveOpen && isAutoReleaseEligible && now >= userReleaseDate) {
             effectiveOpen = true;
+        }
+        // Só persiste open=true no banco quando TODAS as faixas de investidura já abriram,
+        // preservando o bloqueio do 2º horário para os novos servos durante a janela escalonada.
+        if (!m.open && isAutoReleaseEligible && now >= latestReleaseDate) {
             autoOpenedIds.push(m.id);
         }
 
         const scheduledOpenAt =
             !effectiveOpen && isAutoReleaseEligible
-                ? releaseDate.toISOString()
+                ? userReleaseDate.toISOString()
                 : null;
 
         return {
@@ -386,7 +397,7 @@ export async function saveMassPhoto(
     if (!mass) {
         throw new Error("Missa não encontrada.");
     }
-    if (!user || user.role === "INATIVO") {
+    if (!user || user.role === "INATIVO" || user.role === "ENCERRADO") {
         throw new Error("Usuário inválido ou inativo.");
     }
 

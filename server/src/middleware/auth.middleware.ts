@@ -42,8 +42,8 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
             select: { role: true, email: true, name: true },
         });
 
-        if (!user || user.role === "INATIVO") {
-            return unauthorized(res, "Cadastro inativo ou inválido");
+        if (!user || user.role === "INATIVO" || user.role === "ENCERRADO") {
+            return unauthorized(res, "Cadastro inativo ou serviço encerrado");
         }
 
         const wasAutoBlocked = await recordUserAccess(decoded.id, user.role, user.email, user.name);
@@ -65,8 +65,8 @@ export async function authMiddleware(req: Request, res: Response, next: NextFunc
                 where: { id: decoded.id },
                 select: { role: true, email: true, name: true },
             });
-            if (!userRetry || userRetry.role === "INATIVO") {
-                return unauthorized(res, "Cadastro inativo ou inválido");
+            if (!userRetry || userRetry.role === "INATIVO" || userRetry.role === "ENCERRADO") {
+                return unauthorized(res, "Cadastro inativo ou serviço encerrado");
             }
             const wasAutoBlocked = await recordUserAccess(decoded.id, userRetry.role, userRetry.email, userRetry.name);
             if (wasAutoBlocked) {

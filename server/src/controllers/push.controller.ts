@@ -156,7 +156,7 @@ export const notifyCron = async (req: Request, res: Response): Promise<void> => 
         const currentDay = todayForBday.getDate();
 
         const usersWithBirthday = await prisma.user.findMany({
-            where: { birthDate: { not: null }, role: { not: "INATIVO" } } as any,
+            where: { birthDate: { not: null }, role: { notIn: ["INATIVO", "ENCERRADO"] } } as any,
             include: { pushSubscriptions: true } as any,
         });
 
