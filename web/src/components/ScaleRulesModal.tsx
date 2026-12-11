@@ -33,6 +33,8 @@ export function ScaleRulesModal({ onClose, onSaved }: ScaleRulesModalProps) {
         veteranLimitPerMassEnabled: true,
         maxVeteransPerMass: 2,
         maxVeteransPerTwoServerMass: 1,
+        veteranLimitUnlockDayOfWeek: 3,
+        veteranLimitUnlockTime: "00:00",
         reserveEnabled: false,
         limitsEnabled: true,
         monthlyLimit: 8,
@@ -465,8 +467,64 @@ export function ScaleRulesModal({ onClose, onSaved }: ScaleRulesModalProps) {
                                                                 />
                                                             </div>
                                                         </div>
+                                                        <div style={{ display: "grid", gridTemplateColumns: "1fr 115px", gap: "8px" }}>
+                                                            <div>
+                                                                <label
+                                                                    style={{
+                                                                        fontSize: "0.7rem",
+                                                                        fontWeight: 700,
+                                                                        color: "#5C4028",
+                                                                        display: "block",
+                                                                        marginBottom: "3px",
+                                                                    }}
+                                                                >
+                                                                    Liberar cota p/ todos em
+                                                                </label>
+                                                                <select
+                                                                    className="form-input"
+                                                                    value={form.veteranLimitUnlockDayOfWeek ?? 3}
+                                                                    onChange={(e) =>
+                                                                        setForm({
+                                                                            ...form,
+                                                                            veteranLimitUnlockDayOfWeek: Number(e.target.value),
+                                                                        })
+                                                                    }
+                                                                >
+                                                                    {WEEKDAYS.map((w) => (
+                                                                        <option key={w.value} value={w.value}>
+                                                                            {w.label}
+                                                                        </option>
+                                                                    ))}
+                                                                </select>
+                                                            </div>
+                                                            <div>
+                                                                <label
+                                                                    style={{
+                                                                        fontSize: "0.7rem",
+                                                                        fontWeight: 700,
+                                                                        color: "#5C4028",
+                                                                        display: "block",
+                                                                        marginBottom: "3px",
+                                                                    }}
+                                                                >
+                                                                    Horário
+                                                                </label>
+                                                                <input
+                                                                    type="time"
+                                                                    className="form-input"
+                                                                    value={form.veteranLimitUnlockTime || "00:00"}
+                                                                    onChange={(e) =>
+                                                                        setForm({
+                                                                            ...form,
+                                                                            veteranLimitUnlockTime: e.target.value,
+                                                                        })
+                                                                    }
+                                                                    required
+                                                                />
+                                                            </div>
+                                                        </div>
                                                         <div style={{ fontSize: "0.69rem", color: "#785A3C", lineHeight: 1.35 }}>
-                                                            Garante vagas abertas para os novos servos. Faltando <strong>{form.lastMinuteUnlockHours}h</strong> para a missa (repescagem), se ainda sobrar vaga, libera para todas!
+                                                            A partir deste dia/horário (ex.: <strong>Quarta-feira às 00:00</strong>, virada de terça para quarta), as escalas com vagas abrem para todos (novos e veteranas), mantendo o limite semanal/mensal individual.
                                                         </div>
                                                     </>
                                                 )}

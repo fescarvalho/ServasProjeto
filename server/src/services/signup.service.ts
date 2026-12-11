@@ -6,6 +6,7 @@ import {
     checkMassLimitExemption,
     computeReleaseInfoForMass,
     computeStaggeredReleaseInfoForMass,
+    computeVeteranLimitUnlockDateForMass,
     getEffectiveVeteranLimitForMass,
     getScaleRulesConfig,
     isNewServoByInvestiture,
@@ -182,14 +183,19 @@ export async function toggleSignup(userId: string, massId: string, isAdmin: bool
             isJoiningMale &&
             confirmedCount < mass.maxServers;
 
-        // Cota máxima de veteranas por escala (2 nas missas de 3+ vagas; 1 nas comunidades de 2 vagas) até a repescagem de 24h
+        // Cota máxima de veteranas por escala (2 nas missas de 3+ vagas; 1 nas comunidades de 2 vagas)
+        // Libera automaticamente a partir das 00h de terça para quarta (ou faltando 24h para missas de terça)
+        const veteranCapUnlockDate = computeVeteranLimitUnlockDateForMass(mass.date, rules);
+        const isPastVeteranCapWindow =
+            now >= veteranCapUnlockDate || hoursUntilMass <= unlockWindowHours;
+
         if (
             rules.staggeredReleaseEnabled &&
             rules.veteranLimitPerMassEnabled &&
             !isNewServo &&
             !isFirstMaleForSolemnity &&
             confirmedCount < mass.maxServers &&
-            hoursUntilMass > unlockWindowHours
+            !isPastVeteranCapWindow
         ) {
             const veteranCap = getEffectiveVeteranLimitForMass(mass.maxServers, rules);
             const confirmedVeteransCount = mass.signups.filter(
@@ -199,8 +205,19 @@ export async function toggleSignup(userId: string, massId: string, isAdmin: bool
             ).length;
 
             if (confirmedVeteransCount >= veteranCap) {
+                const unlockTimeBr = veteranCapUnlockDate.toLocaleTimeString("pt-BR", {
+                    timeZone: "America/Sao_Paulo",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                });
+                const unlockDayBr = veteranCapUnlockDate.toLocaleDateString("pt-BR", {
+                    timeZone: "America/Sao_Paulo",
+                    weekday: "short",
+                    day: "2-digit",
+                    month: "2-digit",
+                });
                 throw new Error(
-                    `Cota de veteranas atingida nesta escala (${confirmedVeteransCount}/${veteranCap}). As demais vagas ficam reservadas para os novos servos — faltando ${unlockWindowHours}h para a missa, se sobrar vaga, libera para todas!`
+                    `Cota de veteranas atingida nesta escala (${confirmedVeteransCount}/${veteranCap}). As vagas restantes ficam reservadas para os novos servos até ${unlockDayBr} às ${unlockTimeBr} (virada de terça p/ quarta), quando abrem para todos!`
                 );
             }
         }

@@ -805,8 +805,8 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
   }
 
   async function handleAdminUploadPhoto(massId: string, e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
+    const inputEl = e.target;
+    const file = inputEl.files?.[0];
     if (!file) return;
 
     try {
@@ -819,6 +819,11 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
     } catch (err: any) {
       alert(err?.response?.data?.error || err?.message || "Erro ao enviar foto.");
     } finally {
+      try {
+        inputEl.value = "";
+      } catch {
+        // ignore
+      }
       setPhotoActionLoading(false);
     }
   }
@@ -1891,7 +1896,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                           <span>🖼️ Galeria</span>
                           <input
                             type="file"
-                            accept="image/*"
+                            accept="image/*,.heic,.heif"
                             onChange={(e) => handleAdminUploadPhoto(modalMass.id, e)}
                             style={{ display: "none" }}
                             disabled={photoActionLoading}
@@ -1974,7 +1979,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                           <span>🖼️ Escolher da Galeria</span>
                           <input
                             type="file"
-                            accept="image/*"
+                            accept="image/*,.heic,.heif"
                             onChange={(e) => handleAdminUploadPhoto(modalMass.id, e)}
                             style={{ display: "none" }}
                             disabled={photoActionLoading}

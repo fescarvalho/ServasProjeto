@@ -14,9 +14,11 @@ export interface ScaleRulesConfig {
     veteranCutoffDate: string; // "YYYY-MM-DD" — investidos antes desta data (ou sem data) = Veteranos; >= data = Novos
     newServoReleaseDayOfWeek: number; // 0 = Domingo, 1 = Segunda, ..., 6 = Sábado (Novos servos)
     newServoReleaseTime: string; // "HH:MM" (fuso America/Sao_Paulo — Novos servos)
-    veteranLimitPerMassEnabled: boolean; // Limita quantas veteranas podem pegar cada escala até a repescagem (24h)
+    veteranLimitPerMassEnabled: boolean; // Limita quantas veteranas podem pegar cada escala até a liberação semanal (00h de terça p/ quarta)
     maxVeteransPerMass: number; // Padrão: 2 (para escalas de 3+ vagas)
     maxVeteransPerTwoServerMass: number; // Padrão: 1 (para comunidades de 2 vagas: São Francisco / Santa Terezinha)
+    veteranLimitUnlockDayOfWeek: number; // Padrão: 3 (Quarta-feira)
+    veteranLimitUnlockTime: string; // Padrão: "00:00" (00h da virada de Terça para Quarta)
     reserveEnabled: boolean; // Fila de espera / cadastro de reserva (desativado temporariamente por padrão)
     limitsEnabled: boolean;
     monthlyLimit: number; // padrão: 8
@@ -38,6 +40,8 @@ export const DEFAULT_SCALE_RULES: ScaleRulesConfig = {
     veteranLimitPerMassEnabled: true,
     maxVeteransPerMass: 2,
     maxVeteransPerTwoServerMass: 1,
+    veteranLimitUnlockDayOfWeek: 3, // Quarta-feira (virada de terça p/ quarta)
+    veteranLimitUnlockTime: "00:00", // 00h00
     reserveEnabled: false, // Desativado temporariamente conforme solicitação da coordenação
     limitsEnabled: true,
     monthlyLimit: 8,
@@ -72,6 +76,11 @@ function sanitizeRules(raw: any): ScaleRulesConfig {
             : DEFAULT_SCALE_RULES.newServoReleaseTime;
     const maxVet = Number(raw?.maxVeteransPerMass);
     const maxVetTwo = Number(raw?.maxVeteransPerTwoServerMass);
+    const vetUnlockDay = Number(raw?.veteranLimitUnlockDayOfWeek);
+    const vetUnlockTime =
+        typeof raw?.veteranLimitUnlockTime === "string" && /^\d{2}:\d{2}$/.test(raw.veteranLimitUnlockTime.trim())
+            ? raw.veteranLimitUnlockTime.trim()
+            : DEFAULT_SCALE_RULES.veteranLimitUnlockTime;
     const monthly = Number(raw?.monthlyLimit);
     const weekly = Number(raw?.weeklyLimit);
     const unlockHours = Number(raw?.lastMinuteUnlockHours);
@@ -105,6 +114,11 @@ function sanitizeRules(raw: any): ScaleRulesConfig {
             Number.isInteger(maxVetTwo) && maxVetTwo >= 1 && maxVetTwo <= 5
                 ? maxVetTwo
                 : DEFAULT_SCALE_RULES.maxVeteransPerTwoServerMass,
+        veteranLimitUnlockDayOfWeek:
+            Number.isInteger(vetUnlockDay) && vetUnlockDay >= 0 && vetUnlockDay <= 6
+                ? vetUnlockDay
+                : DEFAULT_SCALE_RULES.veteranLimitUnlockDayOfWeek,
+        veteranLimitUnlockTime: vetUnlockTime,
         reserveEnabled:
             typeof raw?.reserveEnabled === "boolean"
                 ? raw.reserveEnabled
@@ -319,6 +333,38 @@ export function getEffectiveVeteranLimitForMass(
         return rules.maxVeteransPerTwoServerMass >= 1 ? rules.maxVeteransPerTwoServerMass : 1;
     }
     return rules.maxVeteransPerMass >= 1 ? rules.maxVeteransPerMass : 2;
+}
+
+/**
+ * Calcula o instante a partir do qual a cota de veteranas por escala deixa de valer no ciclo semanal
+ * (padrão: Quarta-feira às 00:00 -03:00, isto é, 00h da virada de Terça para Quarta),
+ * liberando as vagas restantes da semana para todos (novos e veteranas), mantendo os limites individuais.
+ */
+export function computeVeteranLimitUnlockDateForMass(
+    massDateInput: Date | string,
+    rules: Pick<
+        ScaleRulesConfig,
+        "releaseDayOfWeek" | "releaseTime" | "veteranLimitUnlockDayOfWeek" | "veteranLimitUnlockTime"
+    >
+): Date {
+    const { weekCycleKey } = computeReleaseInfoForMass(massDateInput, rules);
+    const [cY, cM, cD] = weekCycleKey.split("-").map(Number);
+    const unlockDow =
+        Number.isInteger(rules.veteranLimitUnlockDayOfWeek) &&
+        rules.veteranLimitUnlockDayOfWeek >= 0 &&
+        rules.veteranLimitUnlockDayOfWeek <= 6
+            ? rules.veteranLimitUnlockDayOfWeek
+            : DEFAULT_SCALE_RULES.veteranLimitUnlockDayOfWeek;
+    const dayOffset = ((unlockDow - rules.releaseDayOfWeek) % 7 + 7) % 7;
+    const unlockUtcNoon = new Date(Date.UTC(cY, cM - 1, cD + dayOffset, 12, 0, 0));
+    const uY = unlockUtcNoon.getUTCFullYear();
+    const uM = String(unlockUtcNoon.getUTCMonth() + 1).padStart(2, "0");
+    const uD = String(unlockUtcNoon.getUTCDate()).padStart(2, "0");
+    const unlockYmd = `${uY}-${uM}-${uD}`;
+    const unlockTimePart = /^\d{2}:\d{2}$/.test(rules.veteranLimitUnlockTime || "")
+        ? rules.veteranLimitUnlockTime
+        : DEFAULT_SCALE_RULES.veteranLimitUnlockTime;
+    return new Date(`${unlockYmd}T${unlockTimePart}:00-03:00`);
 }
 
 /**

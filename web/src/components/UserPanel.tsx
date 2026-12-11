@@ -43,6 +43,7 @@ import { formatServoName, setGlobalShortNames, registerUsersFromMasses } from ".
 import { getGoogleCalendarUrl, downloadMassICS } from "../utils/calendar.utils";
 import {
   compressMassPhotoFile,
+  computeVeteranCapUnlockMs,
   uploadMassPhoto,
   getMassPhoto,
   downloadMassPhotoFile,
@@ -172,6 +173,8 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
     veteranLimitPerMassEnabled: true,
     maxVeteransPerMass: 2,
     maxVeteransPerTwoServerMass: 1,
+    veteranLimitUnlockDayOfWeek: 3,
+    veteranLimitUnlockTime: "00:00",
     reserveEnabled: false,
     limitsEnabled: true,
     monthlyLimit: 8,
@@ -196,6 +199,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
 
   // Ref para o Auto-Scroll e Virtualização
   const parentRef = useRef<HTMLDivElement>(null);
+  const photoTargetMassIdRef = useRef<string | null>(null);
 
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   useEffect(() => {
@@ -306,6 +310,11 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
   const [isSyncingPhotos, setIsSyncingPhotos] = useState(false);
   const [uploadingPhotoMassId, setUploadingPhotoMassId] = useState<string | null>(null);
   const [photoSourcePickerMass, setPhotoSourcePickerMass] = useState<Mass | null>(null);
+  useEffect(() => {
+    if (photoSourcePickerMass?.id) {
+      photoTargetMassIdRef.current = photoSourcePickerMass.id;
+    }
+  }, [photoSourcePickerMass]);
   const [viewingPhotoMass, setViewingPhotoMass] = useState<{
     mass: Mass;
     photo: MassPhotoData | null;
@@ -374,8 +383,8 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
   }
 
   async function handleUploadTeamPhoto(massId: string, e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
+    const inputEl = e.target;
+    const file = inputEl.files?.[0];
     if (!file) return;
 
     const capturedAt = new Date().toISOString();
@@ -436,6 +445,11 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
       const msg = err?.message || "Erro ao processar a foto da equipe.";
       show(msg, "error", 7000);
     } finally {
+      try {
+        inputEl.value = "";
+      } catch {
+        // ignore
+      }
       setUploadingPhotoMassId(null);
     }
   }
@@ -997,7 +1011,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
     return massD < now;
   };
 
-  // Atualiza automaticamente a tela no segundo exato em que uma abertura semanal agendada chega (ex: Seg 19:00)
+  // Atualiza automaticamente a tela no segundo exato em que uma abertura semanal agendada ou liberação de cota (00h de terça p/ quarta) chega
   useEffect(() => {
     const nowMs = Date.now();
     let nearestOpenMs = Infinity;
@@ -1008,6 +1022,12 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
           nearestOpenMs = t;
         }
       }
+      if (m.open && scaleRules.staggeredReleaseEnabled && scaleRules.veteranLimitPerMassEnabled !== false) {
+        const capUnlockT = computeVeteranCapUnlockMs(m, scaleRules);
+        if (!isNaN(capUnlockT) && capUnlockT > nowMs && capUnlockT < nearestOpenMs) {
+          nearestOpenMs = capUnlockT;
+        }
+      }
     }
     const diff = nearestOpenMs - nowMs;
     if (diff > 0 && diff <= 12 * 3600 * 1000) {
@@ -1016,7 +1036,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
       }, diff + 400);
       return () => clearTimeout(timer);
     }
-  }, [masses, onUpdate]);
+  }, [masses, onUpdate, scaleRules]);
 
   const isMyTierNewServo = useMemo(() => {
     if (!scaleRules.staggeredReleaseEnabled) return false;
@@ -3320,6 +3340,9 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                             const isVeteranCapActive =
                               Boolean(scaleRules.staggeredReleaseEnabled) &&
                               scaleRules.veteranLimitPerMassEnabled !== false;
+                            const veteranCapUnlockMs = computeVeteranCapUnlockMs(mass, scaleRules);
+                            const isPastVeteranCapWindow =
+                              Date.now() >= veteranCapUnlockMs || hoursUntilMass <= unlockWindowHours;
                             const isBlockedByVeteranCap =
                               !jaEstouInscrita &&
                               estaAberto &&
@@ -3328,7 +3351,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                               isVeteranCapActive &&
                               !isMyTierNewServo &&
                               !isFirstMaleForSolemnity &&
-                              hoursUntilMass > unlockWindowHours &&
+                              !isPastVeteranCapWindow &&
                               confirmedVeteransCount >= veteranCap;
 
                             const myUnavForDay = myUnavailabilities.find((u) => u.date === group.dateKey);
@@ -3691,11 +3714,13 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                   {btnText}
                                 </button>
 
-                                {(limitBlockLabel || isBlockedByVeteranCap) && scaleRules.lastMinuteUnlockHours > 0 && vagasRestantes > 0 && (
+                                {(limitBlockLabel || isBlockedByVeteranCap) && vagasRestantes > 0 && (
                                   <div style={{ fontSize: "0.7rem", color: "#8C7360", textAlign: "center", marginTop: "-4px" }}>
                                     💡 {isBlockedByVeteranCap
-                                      ? `Vagas reservadas para os novos servos. Faltando ${unlockWindowHours}h para a missa, se sobrar vaga, libera para todas!`
-                                      : `Se ainda sobrar vaga faltando ${scaleRules.lastMinuteUnlockHours}h para a missa, a inscrição libera automaticamente.`}
+                                      ? "Vagas reservadas para os novos servos até 00h de terça para quarta — depois abre para todos caso sobre vaga!"
+                                      : scaleRules.lastMinuteUnlockHours > 0
+                                        ? `Se ainda sobrar vaga faltando ${scaleRules.lastMinuteUnlockHours}h para a missa, a inscrição libera automaticamente.`
+                                        : ""}
                                   </div>
                                 )}
 
@@ -3818,6 +3843,31 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
           />
         )}
 
+        {/* INPUTS PERSISTENTES DE FOTO (NÃO DESMONTAM AO FECHAR O MODAL — EVITA REVOGAÇÃO DE ARQUIVO NO ANDROID/iOS) */}
+        <input
+          id="servas-team-camera-input"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={(e) => {
+            const mId = photoTargetMassIdRef.current || photoSourcePickerMass?.id;
+            setPhotoSourcePickerMass(null);
+            if (mId) handleUploadTeamPhoto(mId, e);
+          }}
+          style={{ display: "none" }}
+        />
+        <input
+          id="servas-team-gallery-input"
+          type="file"
+          accept="image/*,.heic,.heif"
+          onChange={(e) => {
+            const mId = photoTargetMassIdRef.current || photoSourcePickerMass?.id;
+            setPhotoSourcePickerMass(null);
+            if (mId) handleUploadTeamPhoto(mId, e);
+          }}
+          style={{ display: "none" }}
+        />
+
         {/* MODAL: ESCOLHER CÂMERA OU GALERIA PARA ENVIAR A FOTO */}
         {photoSourcePickerMass && (
           <div
@@ -3886,6 +3936,10 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                 </div>
 
                 <label
+                  htmlFor="servas-team-camera-input"
+                  onClick={() => {
+                    photoTargetMassIdRef.current = photoSourcePickerMass.id;
+                  }}
                   style={{
                     padding: "13px 14px",
                     borderRadius: "10px",
@@ -3903,20 +3957,13 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                   }}
                 >
                   <span>📷 Abrir Câmera (Tirar Foto Agora)</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    onChange={(e) => {
-                      const mId = photoSourcePickerMass.id;
-                      setPhotoSourcePickerMass(null);
-                      handleUploadTeamPhoto(mId, e);
-                    }}
-                    style={{ display: "none" }}
-                  />
                 </label>
 
                 <label
+                  htmlFor="servas-team-gallery-input"
+                  onClick={() => {
+                    photoTargetMassIdRef.current = photoSourcePickerMass.id;
+                  }}
                   style={{
                     padding: "13px 14px",
                     borderRadius: "10px",
@@ -3934,16 +3981,6 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                   }}
                 >
                   <span>🖼️ Escolher Foto da Galeria</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={(e) => {
-                      const mId = photoSourcePickerMass.id;
-                      setPhotoSourcePickerMass(null);
-                      handleUploadTeamPhoto(mId, e);
-                    }}
-                    style={{ display: "none" }}
-                  />
                 </label>
 
                 <button
