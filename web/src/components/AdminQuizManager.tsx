@@ -114,7 +114,7 @@ export function AdminQuizManager() {
   };
 
   const handleDeleteResult = async (resultId: string, responderName: string) => {
-    if (!confirm(`Deseja realmente apagar o resultado de "${responderName}"?`)) return;
+    if (!confirm(`Apagar esta tentativa de "${responderName}" e liberar para que possa responder o quiz novamente?`)) return;
     try {
       await adminQuizService.deleteQuizResult(resultId);
       loadQuizzes();
@@ -849,7 +849,7 @@ export function AdminQuizManager() {
                                             justifyContent: "center",
                                             padding: 0,
                                           }}
-                                          title="Apagar Resultado"
+                                          title="Apagar tentativa e liberar para responder novamente"
                                         >
                                           <Trash2 size={14} />
                                         </button>

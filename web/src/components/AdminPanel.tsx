@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, lazy, Suspense } from "react";
+import { useState, useEffect, useMemo, Suspense } from "react";
 import {
   Shield,
   FileText,
@@ -85,18 +85,19 @@ import {
 } from "../utils/autoAssign";
 import { NoticeBoard } from "./NoticeBoard";
 import { theme } from "../theme/theme";
+import { lazyWithRetry } from "../utils/lazyWithRetry";
 import "./css/AdminPanel.css";
 
-const ScaleModal = lazy(() => import("./ScaleModal").then((m) => ({ default: m.ScaleModal })));
-const OfficialDocument = lazy(() => import("./OfficialDocument").then((m) => ({ default: m.OfficialDocument })));
-const StatisticsModal = lazy(() => import("./StatisticsModal").then((m) => ({ default: m.StatisticsModal })));
-const RankingModal = lazy(() => import("./RankingModal").then((m) => ({ default: m.RankingModal })));
-const LoginLogs = lazy(() => import("./LoginLogs").then((m) => ({ default: m.LoginLogs })));
-const ReminderModal = lazy(() => import("./ReminderModal").then((m) => ({ default: m.ReminderModal })));
-const PrizeManagerModal = lazy(() => import("./PrizeManagerModal").then((m) => ({ default: m.PrizeManagerModal })));
-const ScaleRulesModal = lazy(() => import("./ScaleRulesModal").then((m) => ({ default: m.ScaleRulesModal })));
-const TeamPhotosModal = lazy(() => import("./TeamPhotosModal").then((m) => ({ default: m.TeamPhotosModal })));
-const AdminQuizManager = lazy(() => import("./AdminQuizManager").then((m) => ({ default: m.AdminQuizManager })));
+const ScaleModal = lazyWithRetry(() => import("./ScaleModal").then((m) => ({ default: m.ScaleModal })));
+const OfficialDocument = lazyWithRetry(() => import("./OfficialDocument").then((m) => ({ default: m.OfficialDocument })));
+const StatisticsModal = lazyWithRetry(() => import("./StatisticsModal").then((m) => ({ default: m.StatisticsModal })));
+const RankingModal = lazyWithRetry(() => import("./RankingModal").then((m) => ({ default: m.RankingModal })));
+const LoginLogs = lazyWithRetry(() => import("./LoginLogs").then((m) => ({ default: m.LoginLogs })));
+const ReminderModal = lazyWithRetry(() => import("./ReminderModal").then((m) => ({ default: m.ReminderModal })));
+const PrizeManagerModal = lazyWithRetry(() => import("./PrizeManagerModal").then((m) => ({ default: m.PrizeManagerModal })));
+const ScaleRulesModal = lazyWithRetry(() => import("./ScaleRulesModal").then((m) => ({ default: m.ScaleRulesModal })));
+const TeamPhotosModal = lazyWithRetry(() => import("./TeamPhotosModal").then((m) => ({ default: m.TeamPhotosModal })));
+const AdminQuizManager = lazyWithRetry(() => import("./AdminQuizManager").then((m) => ({ default: m.AdminQuizManager })));
 
 // ── MassForm extracted OUTSIDE AdminPanel to prevent unmount on every keystroke ──
 interface MassFormProps {

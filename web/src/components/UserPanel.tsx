@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useMemo, useRef, Suspense } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Cross,
@@ -78,16 +78,17 @@ import { ToastContainer, ConfirmModal, useToast } from "./Toast";
 import { theme } from "../theme/theme";
 import { calculateRanking, getMassPoints } from "../utils/ranking.utils";
 import { resolveLiturgicalColorInfo, getSacristyRoleTip } from "../utils/liturgyGuide.utils";
+import { lazyWithRetry } from "../utils/lazyWithRetry";
 import "./css/UserPanel.css"; // CSS Importado aqui
 
-// Lazy loading de abas secundárias e modais pesados (ex: html2canvas no RankingModal)
-const OfficialDocument = lazy(() => import("./OfficialDocument").then((m) => ({ default: m.OfficialDocument })));
-const RankingModal = lazy(() => import("./RankingModal").then((m) => ({ default: m.RankingModal })));
-const BadgesModal = lazy(() => import("./BadgesModal").then((m) => ({ default: m.BadgesModal })));
-const WinnerModal = lazy(() => import("./WinnerModal").then((m) => ({ default: m.WinnerModal })));
-const TeamPhotosModal = lazy(() => import("./TeamPhotosModal").then((m) => ({ default: m.TeamPhotosModal })));
-const YearReviewModal = lazy(() => import("./YearReviewModal").then((m) => ({ default: m.YearReviewModal })));
-const Prayers = lazy(() => import("./Prayers").then((m) => ({ default: m.Prayers })));
+// Lazy loading de abas secundárias e modais pesados (com auto-recuperação pós-deploy)
+const OfficialDocument = lazyWithRetry(() => import("./OfficialDocument").then((m) => ({ default: m.OfficialDocument })));
+const RankingModal = lazyWithRetry(() => import("./RankingModal").then((m) => ({ default: m.RankingModal })));
+const BadgesModal = lazyWithRetry(() => import("./BadgesModal").then((m) => ({ default: m.BadgesModal })));
+const WinnerModal = lazyWithRetry(() => import("./WinnerModal").then((m) => ({ default: m.WinnerModal })));
+const TeamPhotosModal = lazyWithRetry(() => import("./TeamPhotosModal").then((m) => ({ default: m.TeamPhotosModal })));
+const YearReviewModal = lazyWithRetry(() => import("./YearReviewModal").then((m) => ({ default: m.YearReviewModal })));
+const Prayers = lazyWithRetry(() => import("./Prayers").then((m) => ({ default: m.Prayers })));
 
 interface UserPanelProps {
   masses: Mass[];

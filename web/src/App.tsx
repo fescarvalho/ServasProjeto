@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, lazy, Suspense } from "react";
+import { useEffect, useState, useCallback, Suspense } from "react";
 import { Cross, RefreshCw } from "lucide-react";
 import { useAuth } from "./hooks/useAuth";
 import { useMasses } from "./hooks/useMasses";
@@ -9,15 +9,16 @@ import { useRegisterSW } from "virtual:pwa-register/react";
 import { theme } from "./theme/theme";
 import { subscribeToPushNotifications } from "./services/push";
 import { getLastOnline, setLastOnline } from "./services/storage/localStorage.service";
+import { lazyWithRetry } from "./utils/lazyWithRetry";
 
-// Code-Splitting (Lazy Loading) para reduzir drasticamente o bundle inicial no celular
-const AdminPanel = lazy(() => import("./components/AdminPanel").then((m) => ({ default: m.AdminPanel })));
-const UserPanel = lazy(() => import("./components/UserPanel").then((m) => ({ default: m.UserPanel })));
-const FormacaoPage = lazy(() => import("./pages/FormacaoPage").then((m) => ({ default: m.FormacaoPage })));
-const ManualViewer = lazy(() => import("./components/ManualViewer").then((m) => ({ default: m.ManualViewer })));
-const ModuleViewer = lazy(() => import("./pages/ModuleViewer").then((m) => ({ default: m.ModuleViewer })));
-const QuizListPage = lazy(() => import("./pages/QuizListPage").then((m) => ({ default: m.QuizListPage })));
-const QuizTakingPage = lazy(() => import("./pages/QuizTakingPage").then((m) => ({ default: m.QuizTakingPage })));
+// Code-Splitting (Lazy Loading com auto-recuperação pós-deploy) para reduzir o bundle inicial no celular
+const AdminPanel = lazyWithRetry(() => import("./components/AdminPanel").then((m) => ({ default: m.AdminPanel })));
+const UserPanel = lazyWithRetry(() => import("./components/UserPanel").then((m) => ({ default: m.UserPanel })));
+const FormacaoPage = lazyWithRetry(() => import("./pages/FormacaoPage").then((m) => ({ default: m.FormacaoPage })));
+const ManualViewer = lazyWithRetry(() => import("./components/ManualViewer").then((m) => ({ default: m.ManualViewer })));
+const ModuleViewer = lazyWithRetry(() => import("./pages/ModuleViewer").then((m) => ({ default: m.ModuleViewer })));
+const QuizListPage = lazyWithRetry(() => import("./pages/QuizListPage").then((m) => ({ default: m.QuizListPage })));
+const QuizTakingPage = lazyWithRetry(() => import("./pages/QuizTakingPage").then((m) => ({ default: m.QuizTakingPage })));
 
 // Tempo máximo sem renovação online antes de exigir novo login (180 dias em ms)
 const OFFLINE_TIMEOUT_MS = 180 * 24 * 60 * 60 * 1000;

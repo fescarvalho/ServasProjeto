@@ -6,6 +6,7 @@ export interface StartQuizResponse {
   sessionToken?: string;
   startedAt?: string;
   timeLimitMinutes?: number;
+  remainingSeconds?: number;
   questions?: QuizQuestion[];
   score?: number;
   answers?: Record<string, any>;
@@ -47,8 +48,12 @@ export const quizService = {
     return response.data;
   },
 
-  startQuiz: async (id: string, responderName?: string): Promise<StartQuizResponse> => {
-    const response = await api.post(`/quizzes/${id}/start`, { responderName });
+  startQuiz: async (
+    id: string,
+    responderName?: string,
+    resumeSessionToken?: string
+  ): Promise<StartQuizResponse> => {
+    const response = await api.post(`/quizzes/${id}/start`, { responderName, resumeSessionToken });
     return response.data;
   },
 

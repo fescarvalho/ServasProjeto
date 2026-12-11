@@ -63,6 +63,7 @@ export function QuizTakingPage() {
   const [displayQuestions, setDisplayQuestions] = useState<DisplayQuestionItem[]>([]);
 
   const submittedOnceRef = useRef(false);
+  const questionsPaintedRef = useRef(false);
   const stateRef = useRef({
     id,
     quiz: null as Quiz | null,
@@ -261,15 +262,63 @@ export function QuizTakingPage() {
         let savedAnswers: Record<string, any> = {};
         let savedTimeSpent = 0;
         let savedSessionToken: string | undefined;
+        let savedQuestionsRendered = true;
         try {
           const parsed = JSON.parse(startedLockRaw);
           savedAnswers = parsed.answers || {};
           savedTimeSpent = parsed.timeSpentSeconds || 0;
           savedSessionToken = parsed.sessionToken;
+          if (typeof parsed.questionsRendered === "boolean") {
+            savedQuestionsRendered = parsed.questionsRendered;
+          }
         } catch {
           // ignore
         }
         if (savedSessionToken) {
+          let crashRecoveryToken: string | null = null;
+          try {
+            crashRecoveryToken = sessionStorage.getItem(`servas_quiz_crash_recovery_${id}`);
+            if (crashRecoveryToken) {
+              sessionStorage.removeItem(`servas_quiz_crash_recovery_${id}`);
+            }
+          } catch {
+            // ignore
+          }
+
+          // Se houve falha técnica/tela branca antes das perguntas aparecerem (ou capturada pelo ErrorBoundary),
+          // retoma a mesma sessão com o tempo restante em vez de bloquear injustamente por "saída de tela"!
+          if (id && (crashRecoveryToken === savedSessionToken || !savedQuestionsRendered)) {
+            try {
+              const resumed = await quizService.startQuiz(id, undefined, savedSessionToken);
+              if (!resumed.alreadyCompleted && Array.isArray(resumed.questions) && resumed.questions.length > 0) {
+                setSessionToken(savedSessionToken);
+                stateRef.current.sessionToken = savedSessionToken;
+                setAnswers(savedAnswers);
+                stateRef.current.answers = savedAnswers;
+                setQuiz((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        questions: resumed.questions || prev.questions,
+                        timeLimitMinutes: resumed.timeLimitMinutes || prev.timeLimitMinutes,
+                      }
+                    : prev
+                );
+                setDisplayQuestions(buildShuffledDisplay(resumed.questions));
+                setTimeLeft(
+                  typeof resumed.remainingSeconds === "number"
+                    ? resumed.remainingSeconds
+                    : Math.max(10, (resumed.timeLimitMinutes || found.timeLimitMinutes) * 60 - savedTimeSpent)
+                );
+                setStarted(true);
+                setLoading(false);
+                return;
+              }
+            } catch {
+              // Se não foi possível retomar, segue fluxo padrão abaixo
+            }
+          }
+
           stateRef.current.answers = savedAnswers;
           stateRef.current.timeSpentSeconds = savedTimeSpent;
           stateRef.current.sessionToken = savedSessionToken;
@@ -305,6 +354,38 @@ export function QuizTakingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, navigate]);
 
+  // Marca que a tela de perguntas realmente renderizou no aparelho (evita penalizar caso ocorra erro de tela antes de pintar)
+  useEffect(() => {
+    if (!started || finished || !id || quiz?.isAnswered || !sessionToken || displayQuestions.length === 0) {
+      questionsPaintedRef.current = false;
+      return;
+    }
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        questionsPaintedRef.current = true;
+        try {
+          localStorage.setItem(
+            `quiz_started_lock_${id}`,
+            JSON.stringify({
+              sessionToken,
+              answers: stateRef.current.answers,
+              timeSpentSeconds: stateRef.current.timeSpentSeconds,
+              responderName: stateRef.current.responderName,
+              questionsRendered: true,
+            })
+          );
+        } catch {
+          // ignore
+        }
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
+  }, [started, finished, id, quiz?.isAnswered, sessionToken, displayQuestions.length]);
+
   // Salva trava local enquanto o quiz está ativo (impede F5 para recomeçar)
   useEffect(() => {
     if (!started || finished || !id || quiz?.isAnswered || !sessionToken) return;
@@ -316,6 +397,7 @@ export function QuizTakingPage() {
           answers,
           timeSpentSeconds: quiz ? quiz.timeLimitMinutes * 60 - timeLeft : 0,
           responderName,
+          questionsRendered: questionsPaintedRef.current,
         })
       );
     } catch {
@@ -327,15 +409,34 @@ export function QuizTakingPage() {
   useEffect(() => {
     if (!started || finished || quiz?.isAnswered) return;
 
+    const hasCrashRecoveryFlag = () => {
+      try {
+        return Boolean(id && sessionStorage.getItem(`servas_quiz_crash_recovery_${id}`));
+      } catch {
+        return false;
+      }
+    };
+
     const handleVisibilityChange = () => {
-      if (document.visibilityState === "hidden" && !submittedOnceRef.current) {
+      if (
+        document.visibilityState === "hidden" &&
+        !submittedOnceRef.current &&
+        questionsPaintedRef.current &&
+        !hasCrashRecoveryFlag()
+      ) {
         setLeftScreenMsg(true);
         submitFinal({ autoClosedOnLeave: true });
       }
     };
 
     const handlePageHide = () => {
-      if (!submittedOnceRef.current && stateRef.current.started && !stateRef.current.finished) {
+      if (
+        !submittedOnceRef.current &&
+        stateRef.current.started &&
+        !stateRef.current.finished &&
+        questionsPaintedRef.current &&
+        !hasCrashRecoveryFlag()
+      ) {
         setLeftScreenMsg(true);
         submitFinal({ autoClosedOnLeave: true });
       }
@@ -432,6 +533,7 @@ export function QuizTakingPage() {
       stateRef.current.sessionToken = activeToken;
 
       if (activeToken) {
+        questionsPaintedRef.current = false;
         try {
           localStorage.setItem(
             `quiz_started_lock_${id}`,
@@ -440,6 +542,7 @@ export function QuizTakingPage() {
               answers: {},
               timeSpentSeconds: 0,
               responderName: isIndividualAccount ? storedUser?.name || responderName : trimmedName,
+              questionsRendered: false,
             })
           );
         } catch {
@@ -1086,7 +1189,9 @@ export function QuizTakingPage() {
                 boxShadow: theme.colors.shadowPrimary,
               }}
             >
-              {startingQuiz ? "Iniciando sessão protegida..." : "Entendi — Iniciar Quiz Agora"}
+              <span key={startingQuiz ? "starting" : "idle"}>
+                {startingQuiz ? "Iniciando sessão protegida..." : "Entendi — Iniciar Quiz Agora"}
+              </span>
             </button>
 
             <button

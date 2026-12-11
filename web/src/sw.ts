@@ -11,7 +11,7 @@ clientsClaim();
 precacheAndRoute(self.__WB_MANIFEST || []);
 cleanupOutdatedCaches();
 
-const RUNTIME_CACHE = 'servos-runtime-v5';
+const RUNTIME_CACHE = 'servos-runtime-v6';
 const SHELL_CACHE_KEY = '/__app_shell__';
 
 self.addEventListener('activate', (event: ExtendableEvent) => {
@@ -86,17 +86,29 @@ self.addEventListener('fetch', (event: FetchEvent) => {
     if (isAppAsset) {
         event.respondWith(
             caches.open(RUNTIME_CACHE).then(async (cache) => {
+                const isValidAssetResponse = (res?: Response | null): res is Response => {
+                    if (!res || res.status !== 200) return false;
+                    const ct = (res.headers.get('content-type') || '').toLowerCase();
+                    // Nunca armazena index.html (text/html) como se fosse um pacote .js ou .css
+                    return !ct.includes('text/html');
+                };
+
                 const cached = await cache.match(req);
+                if (cached && !isValidAssetResponse(cached)) {
+                    await cache.delete(req);
+                }
+                const safeCached = cached && isValidAssetResponse(cached) ? cached : undefined;
+
                 const fetchPromise = fetch(req)
                     .then((netRes) => {
-                        if (netRes && netRes.status === 200) {
+                        if (isValidAssetResponse(netRes)) {
                             cache.put(req, netRes.clone());
                         }
                         return netRes;
                     })
-                    .catch(() => cached || Response.error());
+                    .catch(() => safeCached || Response.error());
 
-                return cached || fetchPromise;
+                return safeCached || fetchPromise;
             })
         );
     }

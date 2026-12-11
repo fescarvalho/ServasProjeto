@@ -169,7 +169,7 @@ export async function startQuizSession(req: Request, res: Response): Promise<voi
     }
 
     const id = req.params.id as string;
-    const { responderName } = req.body || {};
+    const { responderName, resumeSessionToken } = req.body || {};
 
     const currentUser =
       (req as any).currentUser ||
@@ -218,6 +218,28 @@ export async function startQuizSession(req: Request, res: Response): Promise<voi
           score: checked.totalScore,
           answers: checked.answers,
           questions: quiz.questions,
+        });
+        return;
+      }
+
+      // Recuperação segura na mesma sessão/aba (ex.: falha de chunk/renderização antes de exibir a pergunta)
+      if (
+        resumeSessionToken &&
+        typeof resumeSessionToken === "string" &&
+        meta.sessionToken &&
+        resumeSessionToken === meta.sessionToken
+      ) {
+        const startedMs = meta.startedAt ? new Date(meta.startedAt).getTime() : Date.now();
+        const maxSeconds = Math.max(60, (Number(quiz.timeLimitMinutes) || 10) * 60);
+        const elapsedSeconds = Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
+        const remainingSeconds = Math.max(5, maxSeconds - elapsedSeconds);
+
+        res.json({
+          sessionToken: meta.sessionToken,
+          startedAt: meta.startedAt,
+          timeLimitMinutes: quiz.timeLimitMinutes,
+          remainingSeconds,
+          questions: sanitizeQuestionsForTaking(quiz.questions),
         });
         return;
       }
