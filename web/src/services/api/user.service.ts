@@ -2,6 +2,7 @@ import { apiClient } from "./client";
 
 export interface UnavailabilityItem {
     date: string;
+    endDate?: string;
     reason?: string;
 }
 
@@ -61,18 +62,26 @@ export async function getMyUnavailabilities(): Promise<UnavailabilityItem[]> {
 }
 
 /**
- * Registra uma data de indisponibilidade para o usuário autenticado
+ * Registra uma data ou período de indisponibilidade para o usuário autenticado
  */
-export async function addUnavailability(date: string, reason?: string): Promise<UnavailabilityItem[]> {
-    const response = await apiClient.post<UnavailabilityItem[]>("/users/unavailability", { date, reason });
+export async function addUnavailability(
+    date: string,
+    reason?: string,
+    endDate?: string
+): Promise<UnavailabilityItem[]> {
+    const response = await apiClient.post<UnavailabilityItem[]>("/users/unavailability", {
+        date,
+        endDate: endDate && endDate > date ? endDate : undefined,
+        reason,
+    });
     return response.data;
 }
 
 /**
- * Remove uma data de indisponibilidade do usuário autenticado
+ * Remove uma data ou período de indisponibilidade do usuário autenticado
  */
-export async function removeUnavailability(date: string): Promise<UnavailabilityItem[]> {
-    const response = await apiClient.delete<UnavailabilityItem[]>(`/users/unavailability/${date}`);
+export async function removeUnavailability(key: string): Promise<UnavailabilityItem[]> {
+    const response = await apiClient.delete<UnavailabilityItem[]>(`/users/unavailability/${encodeURIComponent(key)}`);
     return response.data;
 }
 

@@ -117,8 +117,79 @@ export async function getActiveShortNamesData(): Promise<{
 }
 
 export interface UnavailabilityItem {
-    date: string; // YYYY-MM-DD
+    date: string; // YYYY-MM-DD (início)
+    endDate?: string; // YYYY-MM-DD (fim inclusivo; quando ausente, vale apenas para `date`)
     reason?: string;
+}
+
+function ymdToUtcDayIndex(ymd: string): number {
+    const [y, m, d] = ymd.split("-").map(Number);
+    if (!y || !m || !d) return NaN;
+    return Math.round(Date.UTC(y, m - 1, d, 12, 0, 0) / 86_400_000);
+}
+
+/**
+ * Calcula quantos dias efetivos sem escala transcorreram entre `refIso` e `todayYmd`,
+ * descontando qualquer dia coberto por períodos de ausência programada (sem duplicar sobreposições).
+ */
+export function countEffectiveDaysWithoutScale(
+    refIso: string,
+    todayYmd: string,
+    unavailabilities?: UnavailabilityItem[]
+): { rawDays: number; excusedDays: number; effectiveDays: number } {
+    const refYmd = new Date(refIso).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    const refIdx = ymdToUtcDayIndex(refYmd);
+    const todayIdx = ymdToUtcDayIndex(todayYmd);
+    if (isNaN(refIdx) || isNaN(todayIdx)) {
+        return { rawDays: 0, excusedDays: 0, effectiveDays: 0 };
+    }
+
+    const rawDays = todayIdx - refIdx;
+    if (rawDays <= 0) {
+        return { rawDays, excusedDays: 0, effectiveDays: rawDays };
+    }
+
+    const windowStart = refIdx + 1;
+    const windowEnd = todayIdx;
+    const intervals: [number, number][] = [];
+
+    for (const item of unavailabilities || []) {
+        if (!item?.date) continue;
+        const sIdx = ymdToUtcDayIndex(item.date);
+        const endStr = item.endDate && item.endDate >= item.date ? item.endDate : item.date;
+        const eIdx = ymdToUtcDayIndex(endStr);
+        if (isNaN(sIdx) || isNaN(eIdx)) continue;
+        const cs = Math.max(sIdx, windowStart);
+        const ce = Math.min(eIdx, windowEnd);
+        if (cs <= ce) {
+            intervals.push([cs, ce]);
+        }
+    }
+
+    if (intervals.length === 0) {
+        return { rawDays, excusedDays: 0, effectiveDays: rawDays };
+    }
+
+    intervals.sort((a, b) => a[0] - b[0]);
+    let excusedDays = 0;
+    let [curStart, curEnd] = intervals[0];
+    for (let i = 1; i < intervals.length; i++) {
+        const [ns, ne] = intervals[i];
+        if (ns <= curEnd + 1) {
+            curEnd = Math.max(curEnd, ne);
+        } else {
+            excusedDays += curEnd - curStart + 1;
+            curStart = ns;
+            curEnd = ne;
+        }
+    }
+    excusedDays += curEnd - curStart + 1;
+
+    return {
+        rawDays,
+        excusedDays,
+        effectiveDays: Math.max(0, rawDays - excusedDays),
+    };
 }
 
 export interface ScaleSuspension {
@@ -304,13 +375,10 @@ export async function checkAndAutoInactivateUser(
     if (currentRole !== "USER") return false;
     if (isExemptFromAutoInactivation(userEmail, userName)) return false;
 
-    const cutoff = new Date(Date.now() - INACTIVITY_DAYS * 24 * 60 * 60 * 1000);
     const meta = existingMeta || (await getSystemUserMeta());
-
-    const graceIso = meta.reactivatedAt?.[userId];
-    if (graceIso && new Date(graceIso) >= cutoff) {
-        return false;
-    }
+    const todayBr = getBrazilTodayStr();
+    const userUnavs = meta.unavailabilities?.[userId] || [];
+    const graceIso = meta.reactivatedAt?.[userId] || null;
 
     const latestSignup = await prisma.signup.findFirst({
         where: { userId },
@@ -318,29 +386,46 @@ export async function checkAndAutoInactivateUser(
         orderBy: { mass: { date: "desc" } },
     });
 
+    const pickEffectiveRef = (baseIso: string | null): string | null => {
+        if (graceIso && (!baseIso || new Date(graceIso).getTime() > new Date(baseIso).getTime())) {
+            return graceIso;
+        }
+        return baseIso;
+    };
+
     if (latestSignup) {
-        if (new Date(latestSignup.mass.date) < cutoff) {
-            await prisma.user.update({
-                where: { id: userId },
-                data: { role: "INATIVO" },
-            });
-            return true;
+        const refIso = pickEffectiveRef(latestSignup.mass.date.toISOString());
+        if (refIso) {
+            const { effectiveDays } = countEffectiveDaysWithoutScale(refIso, todayBr, userUnavs);
+            if (effectiveDays > INACTIVITY_DAYS) {
+                await prisma.user.update({
+                    where: { id: userId },
+                    data: { role: "INATIVO" },
+                });
+                return true;
+            }
         }
         return false;
     }
 
-    // Se nunca teve inscrição em missa, verifica se o primeiro acesso já tem mais de 90 dias
+    // Se nunca teve inscrição em missa, verifica se o primeiro acesso já tem mais de 30 dias efetivos (descontando ausências)
     const firstLogin = await prisma.loginLog.findFirst({
         where: { userId },
         orderBy: { timestamp: "asc" },
     });
 
-    if (firstLogin && new Date(firstLogin.timestamp) < cutoff) {
-        await prisma.user.update({
-            where: { id: userId },
-            data: { role: "INATIVO" },
-        });
-        return true;
+    if (firstLogin) {
+        const refIso = pickEffectiveRef(firstLogin.timestamp.toISOString());
+        if (refIso) {
+            const { effectiveDays } = countEffectiveDaysWithoutScale(refIso, todayBr, userUnavs);
+            if (effectiveDays > INACTIVITY_DAYS) {
+                await prisma.user.update({
+                    where: { id: userId },
+                    data: { role: "INATIVO" },
+                });
+                return true;
+            }
+        }
     }
 
     return false;
@@ -374,23 +459,26 @@ export async function getUsersListFull() {
         getSystemUserMeta(),
     ]);
 
-    const cutoff = new Date(Date.now() - INACTIVITY_DAYS * 24 * 60 * 60 * 1000);
     const todayBr = getBrazilTodayStr();
     const autoInactivateIds: string[] = [];
 
     const mapped = users.map((u) => {
         const lastMassDate = u.signups[0]?.mass?.date ? u.signups[0].mass.date.toISOString() : null;
         const firstLoginDate = u.loginLogs[0]?.timestamp ? u.loginLogs[0].timestamp.toISOString() : null;
-        const graceIso = meta.reactivatedAt?.[u.id];
-        const hasGrace = Boolean(graceIso && new Date(graceIso) >= cutoff);
+        const graceIso = meta.reactivatedAt?.[u.id] || null;
+        const userUnavs = meta.unavailabilities[u.id] || [];
+
+        const baseRefIso = lastMassDate || firstLoginDate;
+        const effectiveRefIso =
+            graceIso && (!baseRefIso || new Date(graceIso).getTime() > new Date(baseRefIso).getTime())
+                ? graceIso
+                : baseRefIso;
 
         let effectiveRole = u.role;
         const isExempt = isExemptFromAutoInactivation(u.email, u.name);
-        if (u.role === "USER" && !hasGrace && !isExempt) {
-            if (lastMassDate && new Date(lastMassDate) < cutoff) {
-                effectiveRole = "INATIVO";
-                autoInactivateIds.push(u.id);
-            } else if (!lastMassDate && firstLoginDate && new Date(firstLoginDate) < cutoff) {
+        if (u.role === "USER" && !isExempt && effectiveRefIso) {
+            const { effectiveDays } = countEffectiveDaysWithoutScale(effectiveRefIso, todayBr, userUnavs);
+            if (effectiveDays > INACTIVITY_DAYS) {
                 effectiveRole = "INATIVO";
                 autoInactivateIds.push(u.id);
             }
@@ -602,26 +690,55 @@ export async function getUserUnavailabilities(userId: string): Promise<Unavailab
 }
 
 /**
- * Adiciona ou atualiza uma indisponibilidade programada para um usuário
+ * Adiciona ou atualiza uma indisponibilidade programada (1 dia ou período) para um usuário
  */
-export async function addUserUnavailability(userId: string, date: string, reason?: string) {
+export async function addUserUnavailability(
+    userId: string,
+    date: string,
+    reason?: string,
+    endDate?: string
+) {
+    const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+    if (!dateRegex.test(date)) {
+        throw new Error("INVALID_UNAVAILABILITY_DATE");
+    }
+    const cleanEnd = endDate && endDate.trim() ? endDate.trim() : date;
+    if (!dateRegex.test(cleanEnd) || cleanEnd < date) {
+        throw new Error("INVALID_UNAVAILABILITY_RANGE");
+    }
+
     const meta = await getSystemUserMeta();
     const list = meta.unavailabilities[userId] || [];
-    const filtered = list.filter((item) => item.date !== date);
-    filtered.push({ date, reason: reason?.trim() || "Indisponível" });
-    filtered.sort((a, b) => a.date.localeCompare(b.date));
+    const filtered = list.filter((item) => {
+        const itemEnd = item.endDate && item.endDate >= item.date ? item.endDate : item.date;
+        return !(item.date === date && itemEnd === cleanEnd);
+    });
+
+    const entry: UnavailabilityItem = {
+        date,
+        ...(cleanEnd > date ? { endDate: cleanEnd } : {}),
+        reason: reason?.trim() || "Indisponível",
+    };
+    filtered.push(entry);
+    filtered.sort((a, b) => a.date.localeCompare(b.date) || (a.endDate || a.date).localeCompare(b.endDate || b.date));
     meta.unavailabilities[userId] = filtered;
     await saveSystemUserMeta(meta);
     return filtered;
 }
 
 /**
- * Remove uma indisponibilidade programada de um usuário
+ * Remove uma indisponibilidade programada de um usuário (aceita "YYYY-MM-DD" ou "YYYY-MM-DD__YYYY-MM-DD")
  */
-export async function removeUserUnavailability(userId: string, date: string) {
+export async function removeUserUnavailability(userId: string, key: string) {
     const meta = await getSystemUserMeta();
     const list = meta.unavailabilities[userId] || [];
-    meta.unavailabilities[userId] = list.filter((item) => item.date !== date);
+    meta.unavailabilities[userId] = list.filter((item) => {
+        const itemEnd = item.endDate && item.endDate >= item.date ? item.endDate : item.date;
+        if (key.includes("__")) {
+            return `${item.date}__${itemEnd}` !== key;
+        }
+        return item.date !== key;
+    });
     await saveSystemUserMeta(meta);
     return meta.unavailabilities[userId];
 }

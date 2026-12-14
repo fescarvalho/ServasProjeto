@@ -78,6 +78,13 @@ import { ToastContainer, ConfirmModal, useToast } from "./Toast";
 import { theme } from "../theme/theme";
 import { calculateRanking, getMassPoints } from "../utils/ranking.utils";
 import { resolveLiturgicalColorInfo, getSacristyRoleTip } from "../utils/liturgyGuide.utils";
+import {
+  addDaysToYmd,
+  findUnavailabilityForDate,
+  formatUnavailabilityRangeLabel,
+  getUnavailabilityDaySpan,
+  getUnavailabilityKey,
+} from "../utils/unavailability.utils";
 import { lazyWithRetry } from "../utils/lazyWithRetry";
 import "./css/UserPanel.css"; // CSS Importado aqui
 
@@ -119,6 +126,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
     }
   });
   const [unavDate, setUnavDate] = useState("");
+  const [unavEndDate, setUnavEndDate] = useState("");
   const [unavReason, setUnavReason] = useState("");
   const [unavLoading, setUnavLoading] = useState(false);
   const [mySuspension, setMySuspension] = useState<ScaleSuspension | null>(() => {
@@ -840,34 +848,46 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
   async function handleAddUnavailability(e: React.FormEvent) {
     e.preventDefault();
     if (!unavDate) return;
+    const effectiveEnd = unavEndDate && unavEndDate.trim() ? unavEndDate.trim() : unavDate;
+    if (effectiveEnd < unavDate) {
+      show("A data final não pode ser anterior à data inicial.", "error");
+      return;
+    }
     try {
       setUnavLoading(true);
-      const updated = await addUnavailability(unavDate, unavReason);
+      const updated = await addUnavailability(unavDate, unavReason, effectiveEnd);
       setMyUnavailabilities(updated);
       try {
         localStorage.setItem(`servas_unav_${user.id}`, JSON.stringify(updated));
       } catch { }
+      const isRange = effectiveEnd > unavDate;
       setUnavDate("");
+      setUnavEndDate("");
       setUnavReason("");
-      show("Indisponibilidade registrada! Os coordenadores não incluirão você nesta data.", "success");
-    } catch {
-      show("Erro ao registrar indisponibilidade.", "error");
+      show(
+        isRange
+          ? "Período de ausência registrado! Esses dias não contarão como tempo sem escala."
+          : "Ausência registrada! Este dia não contará como tempo sem escala.",
+        "success"
+      );
+    } catch (err: any) {
+      show(err?.response?.data?.error || "Erro ao registrar indisponibilidade.", "error");
     } finally {
       setUnavLoading(false);
     }
   }
 
-  async function handleRemoveUnavailability(date: string) {
+  async function handleRemoveUnavailability(key: string) {
     try {
       setUnavLoading(true);
-      const updated = await removeUnavailability(date);
+      const updated = await removeUnavailability(key);
       setMyUnavailabilities(updated);
       try {
         localStorage.setItem(`servas_unav_${user.id}`, JSON.stringify(updated));
       } catch { }
-      show("Data liberada novamente.", "info");
+      show("Período/data liberado novamente.", "info");
     } catch {
-      show("Erro ao remover data.", "error");
+      show("Erro ao remover ausência.", "error");
     } finally {
       setUnavLoading(false);
     }
@@ -1704,28 +1724,110 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
               </h3>
               <button onClick={() => setShowUnavailabilityModal(false)} style={{ background: "none", border: "none", cursor: "pointer", color: theme.colors.textSecondary, fontSize: "1.1rem" }}>✕</button>
             </div>
-            <p style={{ margin: "0 0 14px 0", fontSize: "0.83rem", color: theme.colors.textSecondary, lineHeight: 1.4 }}>
-              Informe os dias em que você não poderá servir (viagem, provas, compromisso). Os coordenadores não incluirão você na escala nessas datas.
+            <p style={{ margin: "0 0 12px 0", fontSize: "0.82rem", color: theme.colors.textSecondary, lineHeight: 1.4 }}>
+              Informe um dia ou período (semana, quinzena, mês) em que não poderá servir. A coordenação não escalará você nessas datas e <strong>esses dias não contarão como tempo sem escala</strong>.
             </p>
 
             <form onSubmit={handleAddUnavailability} style={{ display: "flex", flexDirection: "column", gap: "10px", marginBottom: "16px" }}>
-              <div>
-                <label style={{ fontSize: "0.78rem", fontWeight: "bold", color: theme.colors.textSecondary, display: "block", marginBottom: "4px" }}>Data da Ausência *</label>
-                <input
-                  type="date"
-                  value={unavDate}
-                  min={new Date().toISOString().split("T")[0]}
-                  onChange={(e) => setUnavDate(e.target.value)}
-                  required
-                />
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
+                <div>
+                  <label style={{ fontSize: "0.75rem", fontWeight: "bold", color: theme.colors.textSecondary, display: "block", marginBottom: "4px" }}>
+                    Data Inicial *
+                  </label>
+                  <input
+                    type="date"
+                    value={unavDate}
+                    min={todayBrStr}
+                    onChange={(e) => {
+                      const nextStart = e.target.value;
+                      setUnavDate(nextStart);
+                      if (!unavEndDate || (nextStart && unavEndDate < nextStart)) {
+                        setUnavEndDate(nextStart);
+                      }
+                    }}
+                    required
+                  />
+                </div>
+                <div>
+                  <label style={{ fontSize: "0.75rem", fontWeight: "bold", color: theme.colors.textSecondary, display: "block", marginBottom: "4px" }}>
+                    Data Final
+                  </label>
+                  <input
+                    type="date"
+                    value={unavEndDate || unavDate}
+                    min={unavDate || todayBrStr}
+                    onChange={(e) => setUnavEndDate(e.target.value)}
+                  />
+                </div>
               </div>
+
+              {/* ATALHOS RÁPIDOS DE DURAÇÃO */}
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                {[
+                  { label: "1 Dia", addDays: 0 },
+                  { label: "1 Semana", addDays: 6 },
+                  { label: "15 Dias", addDays: 14 },
+                  { label: "1 Mês", addDays: 29 },
+                ].map((preset) => {
+                  const baseStart = unavDate || todayBrStr;
+                  const targetEnd = addDaysToYmd(baseStart, preset.addDays);
+                  const isActivePreset =
+                    Boolean(unavDate) && (unavEndDate || unavDate) === targetEnd;
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => {
+                        const s = unavDate || todayBrStr;
+                        setUnavDate(s);
+                        setUnavEndDate(addDaysToYmd(s, preset.addDays));
+                      }}
+                      style={{
+                        flex: "1 1 auto",
+                        padding: "5px 9px",
+                        borderRadius: "999px",
+                        border: `1px solid ${isActivePreset ? theme.colors.primary : theme.colors.border}`,
+                        background: isActivePreset ? theme.colors.primary : "#FAF8F5",
+                        color: isActivePreset ? "#FFFFFF" : theme.colors.primary,
+                        fontSize: "0.73rem",
+                        fontWeight: 800,
+                        cursor: "pointer",
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {unavDate && (
+                <div
+                  style={{
+                    fontSize: "0.75rem",
+                    color: "#785A3C",
+                    background: "#FAF8F5",
+                    border: "1px solid #E5DEC9",
+                    borderRadius: "8px",
+                    padding: "7px 10px",
+                    fontWeight: 700,
+                  }}
+                >
+                  {(() => {
+                    const span = getUnavailabilityDaySpan(unavDate, unavEndDate || unavDate);
+                    return span === 1
+                      ? "📅 1 dia selecionado (não conta como dia sem escala)"
+                      : `📅 Período de ${span} dias selecionado (não contam como dias sem escala)`;
+                  })()}
+                </div>
+              )}
+
               <div>
                 <label style={{ fontSize: "0.78rem", fontWeight: "bold", color: theme.colors.textSecondary, display: "block", marginBottom: "4px" }}>Motivo / Justificativa (Opcional)</label>
                 <input
                   type="text"
                   value={unavReason}
                   onChange={(e) => setUnavReason(e.target.value)}
-                  placeholder="Ex: Viagem, Provas, Trabalho..."
+                  placeholder="Ex: Viagem, Férias, Provas, Trabalho..."
                 />
               </div>
               <button
@@ -1741,13 +1843,13 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                   cursor: "pointer",
                 }}
               >
-                {unavLoading ? "Salvando..." : "+ Registrar Indisponibilidade"}
+                {unavLoading ? "Salvando..." : "+ Registrar Ausência"}
               </button>
             </form>
 
             <div style={{ flex: 1, overflowY: "auto", borderTop: `1px solid ${theme.colors.borderLight}`, paddingTop: "12px" }}>
               <strong style={{ fontSize: "0.8rem", color: theme.colors.textSecondary, display: "block", marginBottom: "8px" }}>
-                Datas Registradas ({myUnavailabilities.length})
+                Ausências Registradas ({myUnavailabilities.length})
               </strong>
               {myUnavailabilities.length === 0 ? (
                 <p style={{ fontSize: "0.82rem", color: theme.colors.textMuted, textAlign: "center", padding: "12px 0", margin: 0 }}>
@@ -1755,35 +1857,38 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                 </p>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                  {myUnavailabilities.map((item) => (
-                    <div
-                      key={item.date}
-                      style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "center",
-                        padding: "8px 12px",
-                        background: theme.colors.backgroundLight,
-                        borderRadius: "8px",
-                        border: `1px solid ${theme.colors.border}`,
-                      }}
-                    >
-                      <div>
-                        <strong style={{ fontSize: "0.88rem", color: theme.colors.textMain, display: "block" }}>
-                          {new Date(item.date + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" })}
-                        </strong>
-                        {item.reason && <span style={{ fontSize: "0.78rem", color: theme.colors.textSecondary }}>{item.reason}</span>}
-                      </div>
-                      <button
-                        onClick={() => handleRemoveUnavailability(item.date)}
-                        disabled={unavLoading}
-                        style={{ background: "none", border: "none", color: theme.colors.danger, cursor: "pointer", padding: "4px" }}
-                        title="Remover data"
+                  {myUnavailabilities.map((item) => {
+                    const itemKey = getUnavailabilityKey(item);
+                    return (
+                      <div
+                        key={itemKey}
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          padding: "8px 12px",
+                          background: theme.colors.backgroundLight,
+                          borderRadius: "8px",
+                          border: `1px solid ${theme.colors.border}`,
+                        }}
                       >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                  ))}
+                        <div>
+                          <strong style={{ fontSize: "0.84rem", color: theme.colors.textMain, display: "block" }}>
+                            {formatUnavailabilityRangeLabel(item, { includeWeekdayOnSingle: true })}
+                          </strong>
+                          {item.reason && <span style={{ fontSize: "0.77rem", color: theme.colors.textSecondary }}>{item.reason}</span>}
+                        </div>
+                        <button
+                          onClick={() => handleRemoveUnavailability(itemKey)}
+                          disabled={unavLoading}
+                          style={{ background: "none", border: "none", color: theme.colors.danger, cursor: "pointer", padding: "4px" }}
+                          title="Remover ausência"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -3355,7 +3460,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                               !isPastVeteranCapWindow &&
                               confirmedVeteransCount >= veteranCap;
 
-                            const myUnavForDay = myUnavailabilities.find((u) => u.date === group.dateKey);
+                            const myUnavForDay = findUnavailabilityForDate(myUnavailabilities, group.dateKey);
                             const isBlockedByUnav = !jaEstouInscrita && Boolean(myUnavForDay);
                             const isBlockedBySuspension = !jaEstouInscrita && isSuspendedForDate(group.dateKey);
                             const limitBlockLabel = !jaEstouInscrita && estaAberto && !prazoEncerrado

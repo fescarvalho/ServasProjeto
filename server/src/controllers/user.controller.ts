@@ -113,12 +113,18 @@ export async function addUnavailability(req: Request, res: Response) {
         const userId = req.userId;
         if (!userId) return badRequest(res, "Usuário não autenticado");
 
-        const { date, reason } = req.body;
-        if (!date) return badRequest(res, "A data é obrigatória");
+        const { date, endDate, reason } = req.body;
+        if (!date) return badRequest(res, "A data inicial é obrigatória");
 
-        const list = await userService.addUserUnavailability(userId, date, reason);
+        const list = await userService.addUserUnavailability(userId, date, reason, endDate);
         return success(res, list);
-    } catch (err) {
+    } catch (err: any) {
+        if (err?.message === "INVALID_UNAVAILABILITY_RANGE") {
+            return badRequest(res, "A data final não pode ser anterior à data inicial.");
+        }
+        if (err?.message === "INVALID_UNAVAILABILITY_DATE") {
+            return badRequest(res, "Formato de data inválido.");
+        }
         console.error("Add unavailability error:", err);
         return error(res, "Erro ao registrar indisponibilidade");
     }

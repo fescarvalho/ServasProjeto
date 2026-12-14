@@ -85,6 +85,13 @@ import {
 } from "../utils/autoAssign";
 import { NoticeBoard } from "./NoticeBoard";
 import { theme } from "../theme/theme";
+import {
+  computeEffectiveDaysWithoutScale,
+  findUnavailabilityForDate,
+  formatUnavailabilityRangeLabel,
+  getUnavailabilityEndDate,
+  isDateInUnavailability,
+} from "../utils/unavailability.utils";
 import { lazyWithRetry } from "../utils/lazyWithRetry";
 import "./css/AdminPanel.css";
 
@@ -228,7 +235,7 @@ function MassForm({
               onClick={() => {
                 const targetDateStr = newDate || new Date(mass.date).toISOString().split("T")[0];
                 const unavailableIds = Object.entries(unavailabilitiesMap)
-                  .filter(([, list]) => list.some((u) => u.date === targetDateStr))
+                  .filter(([, list]) => list.some((u) => isDateInUnavailability(targetDateStr, u)))
                   .map(([uid]) => uid);
                 const newSignups = autoAssign({ ...mass, maxServers: newMax, isSolemnity: newIsSolemnity, signups: localSignups }, allMasses, unavailableIds);
                 setLocalSignups(newSignups);
@@ -245,7 +252,7 @@ function MassForm({
             <div style={{ display: "flex", flexDirection: "column", gap: "6px", maxHeight: "240px", overflowY: "auto" }}>
               {localSignups.map((s: Signup) => {
                 const targetDateStr = newDate || new Date(mass.date).toISOString().split("T")[0];
-                const unavItem = (unavailabilitiesMap[s.userId] || []).find((u) => u.date === targetDateStr);
+                const unavItem = findUnavailabilityForDate(unavailabilitiesMap[s.userId], targetDateStr);
                 const inlineStreak =
                   s.status !== "RESERVA" && s.role
                     ? getConsecutiveRoleStreak(s.userId, mass.id, mass.date, s.role, allMasses)
@@ -1325,14 +1332,17 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
       };
     }
 
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const todayYmd = getTodayBrDateStr();
+    const servaUnavs = unavailabilitiesMap[serva.id] || serva.unavailabilities || [];
+    const { rawDays, excusedDays, effectiveDays, activeAbsenceToday } = computeEffectiveDaysWithoutScale(
+      refIso,
+      todayYmd,
+      servaUnavs
+    );
     const refDate = new Date(refIso);
-    const refStart = new Date(refDate.getFullYear(), refDate.getMonth(), refDate.getDate()).getTime();
-    const diffDays = Math.round((todayStart - refStart) / (1000 * 60 * 60 * 24));
     const dateBr = refDate.toLocaleDateString("pt-BR");
 
-    if (!useReactivatedRef && serva.lastMassDate && diffDays < 0) {
+    if (!useReactivatedRef && serva.lastMassDate && rawDays < 0) {
       return {
         label: `Escalado(a) (${refDate.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })})`,
         days: 0,
@@ -1343,13 +1353,36 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
       };
     }
 
-    const days = Math.max(0, diffDays);
+    const days = Math.max(0, effectiveDays);
+    const excusedNote =
+      excusedDays > 0
+        ? ` • ${excusedDays} ${excusedDays === 1 ? "dia" : "dias"} de ausência descontado(s)`
+        : "";
+
+    if (activeAbsenceToday) {
+      const endYmd = getUnavailabilityEndDate(activeAbsenceToday);
+      const endShort = new Date(endYmd + "T12:00:00").toLocaleDateString("pt-BR", {
+        day: "2-digit",
+        month: "2-digit",
+      });
+      return {
+        label: `Em ausência até ${endShort} (${days}d)`,
+        days,
+        bg: "#FEF3C7",
+        color: "#92400E",
+        border: "#FDE68A",
+        tooltip: `Ausência programada (${formatUnavailabilityRangeLabel(activeAbsenceToday)} — ${activeAbsenceToday.reason || "Indisponível"}) • Contagem pausada neste período${excusedNote}`,
+      };
+    }
+
     const shortDate = refDate.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
     const dayText =
       days === 0
-        ? useReactivatedRef
-          ? "Reativado(a) hoje"
-          : "Escalado(a) hoje"
+        ? excusedDays > 0
+          ? "0 dias sem escala"
+          : useReactivatedRef
+            ? "Reativado(a) hoje"
+            : "Escalado(a) hoje"
         : days === 1
           ? "1 dia sem escala"
           : `${days} dias sem escala`;
@@ -1372,17 +1405,19 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
       border = "#FDE68A";
     }
 
+    const baseTooltip = useReactivatedRef
+      ? `Contagem reiniciada na reativação (${dateBr})`
+      : serva.lastMassDate
+        ? `Última escala: ${dateBr}`
+        : `Sem escalas desde o 1º acesso (${dateBr})`;
+
     return {
       label: `${dayText}${days > 0 ? suffix : ""}`,
       days,
       bg,
       color,
       border,
-      tooltip: useReactivatedRef
-        ? `Contagem reiniciada na reativação (${dateBr})`
-        : serva.lastMassDate
-          ? `Última escala: ${dateBr}`
-          : `Sem escalas desde o 1º acesso (${dateBr})`,
+      tooltip: `${baseTooltip}${excusedNote}`,
     };
   };
 
@@ -2736,8 +2771,13 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
               allUsers.find((u) => u.id === uid)?.name ||
               "Membro";
             return (items || [])
-              .filter((item) => item.date >= todayStr)
-              .map((item) => ({ userName: memberName, date: item.date, reason: item.reason }));
+              .filter((item) => getUnavailabilityEndDate(item) >= todayStr)
+              .map((item) => ({
+                userName: memberName,
+                date: item.date,
+                endDate: item.endDate,
+                reason: item.reason,
+              }));
           })
           .sort((a, b) => a.date.localeCompare(b.date));
 
@@ -2746,8 +2786,8 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
         const previewText = upcoming
           .slice(0, 2)
           .map((u) => {
-            const shortDate = new Date(u.date + "T12:00:00").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-            return `${u.userName.split(" ")[0]} (${shortDate}${u.reason ? ` - ${u.reason}` : ""})`;
+            const shortRange = formatUnavailabilityRangeLabel(u, { short: true });
+            return `${u.userName.split(" ")[0]} (${shortRange}${u.reason ? ` - ${u.reason}` : ""})`;
           })
           .join(" • ");
 
@@ -3456,7 +3496,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                                                   {allUsers
                                                     .filter((u) => {
                                                       const massDateBr = new Date(mass.date).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-                                                      return !(unavailabilitiesMap[u.id] || []).some((unav) => unav.date === massDateBr);
+                                                      return !(unavailabilitiesMap[u.id] || []).some((unav) => isDateInUnavailability(massDateBr, unav));
                                                     })
                                                     .map((u) => (
                                                       <option key={u.id} value={u.id}>{formatServoName(u.name, u.id)}</option>
@@ -3693,7 +3733,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                                             .filter((u) => !mass.signups.some((s) => s.userId === u.id))
                                             .filter((u) => {
                                               const massDateBr = new Date(mass.date).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
-                                              return !(unavailabilitiesMap[u.id] || []).some((unav) => unav.date === massDateBr);
+                                              return !(unavailabilitiesMap[u.id] || []).some((unav) => isDateInUnavailability(massDateBr, unav));
                                             })
                                             .filter((u) => !addSearchTerm.trim() || u.name.toLowerCase().includes(addSearchTerm.toLowerCase()))
                                             .map((u) => {
@@ -4306,6 +4346,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                   ? unavModalServa.items.map((item) => ({
                     userName: unavModalServa.name,
                     date: item.date,
+                    endDate: item.endDate,
                     reason: item.reason,
                   }))
                   : Object.entries(unavailabilitiesMap).flatMap(([uid, items]) => {
@@ -4316,6 +4357,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                     return (items || []).map((item) => ({
                       userName: memberName,
                       date: item.date,
+                      endDate: item.endDate,
                       reason: item.reason,
                     }));
                   });
@@ -4332,7 +4374,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
 
                 return rows.map((r, i) => (
                   <div
-                    key={`${r.userName}-${r.date}-${i}`}
+                    key={`${r.userName}-${r.date}-${r.endDate || ""}-${i}`}
                     style={{
                       background: "#fff",
                       border: "1px solid #E5DEC9",
@@ -4361,12 +4403,12 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                         border: "1px solid #FDE68A",
                         padding: "3px 8px",
                         borderRadius: "8px",
-                        fontSize: "0.74rem",
+                        fontSize: "0.72rem",
                         fontWeight: 800,
-                        whiteSpace: "nowrap",
+                        textAlign: "right",
                       }}
                     >
-                      {new Date(r.date + "T12:00:00").toLocaleDateString("pt-BR")}
+                      {formatUnavailabilityRangeLabel(r)}
                     </span>
                   </div>
                 ));
