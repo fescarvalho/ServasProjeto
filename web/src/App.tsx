@@ -10,6 +10,13 @@ import { theme } from "./theme/theme";
 import { subscribeToPushNotifications } from "./services/push";
 import { getLastOnline, setLastOnline } from "./services/storage/localStorage.service";
 import { lazyWithRetry } from "./utils/lazyWithRetry";
+import {
+  ChristmasModal,
+  CHRISTMAS_START_ISO,
+  hasSeenChristmasMessage,
+  isChristmasWindowActive,
+  markChristmasMessageSeen,
+} from "./components/ChristmasModal";
 
 // Code-Splitting (Lazy Loading com auto-recuperação pós-deploy) para reduzir o bundle inicial no celular
 const AdminPanel = lazyWithRetry(() => import("./components/AdminPanel").then((m) => ({ default: m.AdminPanel })));
@@ -49,6 +56,64 @@ function App() {
   // Login form state
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+
+  // Mensagem de Natal (ativa a partir das 22h de 24/12/2026 para todos os usuários logados)
+  const [showChristmasModal, setShowChristmasModal] = useState(false);
+
+  const checkChristmasModal = useCallback(() => {
+    if (!user) {
+      setShowChristmasModal(false);
+      return;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("previewNatal") === "1") {
+      setShowChristmasModal(true);
+      return;
+    }
+
+    if (isChristmasWindowActive() && !hasSeenChristmasMessage(user.id)) {
+      setShowChristmasModal(true);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    checkChristmasModal();
+
+    if (!user) return;
+
+    // Se o usuário já estiver logado antes das 22h, agenda a exibição exata para as 22h
+    const startMs = new Date(CHRISTMAS_START_ISO).getTime();
+    const delayMs = startMs - Date.now();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    if (delayMs > 0 && delayMs <= 24 * 60 * 60 * 1000) {
+      timer = setTimeout(() => {
+        checkChristmasModal();
+      }, delayMs + 500);
+    }
+
+    // Revalida ao voltar do segundo plano no celular
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        checkChristmasModal();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      if (timer) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [user, checkChristmasModal]);
+
+  const handleCloseChristmasModal = useCallback(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (user && params.get("previewNatal") !== "1") {
+      markChristmasMessageSeen(user.id);
+    }
+    setShowChristmasModal(false);
+  }, [user]);
 
   // --- LÓGICA DE EXPIRAÇÃO POR TEMPO OFFLINE ---
   const checkExpiration = useCallback(() => {
@@ -265,6 +330,14 @@ function App() {
         <Route path="*" element={<Navigate to={user ? (user.role === 'ADMIN' ? '/admin' : user.role === 'em_formacao' ? '/formacao' : '/escalas') : '/login'} replace />} />
       </Routes>
       </Suspense>
+
+      {user && showChristmasModal && (
+        <ChristmasModal
+          userId={user.id}
+          userName={user.name}
+          onClose={handleCloseChristmasModal}
+        />
+      )}
 
       {needRefresh && <UpdateToast onUpdate={() => updateServiceWorker(true)} />}
     </>
