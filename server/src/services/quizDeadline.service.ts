@@ -6,6 +6,7 @@ const CACHE_TTL_MS = 60 * 1000;
 export interface QuizMetaConfig {
   availableUntil: string | null;
   pointsValue: number;
+  partialPoints?: Record<string, number>;
 }
 
 export interface MonthlyQuizBonusItem {
@@ -44,16 +45,37 @@ export function sanitizePointsValue(val: any): number {
   return Math.min(50, Math.floor(num));
 }
 
+export function sanitizePartialPoints(raw: any): Record<string, number> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const cleaned: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    const scoreKey = String(Math.floor(Number(k)));
+    const pts = sanitizePointsValue(v);
+    if (!isNaN(Number(k)) && Number(k) >= 0 && pts > 0) {
+      cleaned[scoreKey] = pts;
+    }
+  }
+  return Object.keys(cleaned).length > 0 ? cleaned : undefined;
+}
+
 export function computeQuizEarnedPoints(
   questions: any,
   totalScore: number,
-  pointsValue: number
+  pointsValue: number,
+  partialPoints?: Record<string, number>
 ): number {
   const pts = sanitizePointsValue(pointsValue);
-  if (pts <= 0 || !Array.isArray(questions)) return 0;
+  if (!Array.isArray(questions)) return 0;
   const mcCount = questions.filter((q) => q && q.type !== "OPEN_ENDED").length;
   if (mcCount <= 0) return 0;
-  return totalScore >= mcCount ? pts : 0;
+  if (totalScore >= mcCount) {
+    return pts;
+  }
+  if (partialPoints && typeof partialPoints === "object") {
+    const partial = sanitizePointsValue(partialPoints[String(totalScore)]);
+    if (partial > 0) return partial;
+  }
+  return 0;
 }
 
 function normalizeStoredEntry(raw: any): QuizMetaConfig | null {
@@ -67,8 +89,11 @@ function normalizeStoredEntry(raw: any): QuizMetaConfig | null {
         ? raw.availableUntil
         : null;
     const pts = sanitizePointsValue(raw.pointsValue);
-    if (!validDeadline && pts <= 0) return null;
-    return { availableUntil: validDeadline, pointsValue: pts };
+    const partial = sanitizePartialPoints(raw.partialPoints);
+    if (!validDeadline && pts <= 0 && !partial) return null;
+    return partial
+      ? { availableUntil: validDeadline, pointsValue: pts, partialPoints: partial }
+      : { availableUntil: validDeadline, pointsValue: pts };
   }
   return null;
 }
@@ -159,7 +184,11 @@ async function persistConfigsMap(map: Record<string, QuizMetaConfig>): Promise<v
 
 export async function setQuizConfig(
   quizId: string,
-  partial: { availableUntil?: string | null; pointsValue?: number | null }
+  partial: {
+    availableUntil?: string | null;
+    pointsValue?: number | null;
+    partialPoints?: Record<string, number> | null;
+  }
 ): Promise<QuizMetaConfig> {
   const map = { ...(await getQuizConfigsMap()) };
   const current = map[quizId] || { availableUntil: null, pointsValue: 0 };
@@ -179,12 +208,16 @@ export async function setQuizConfig(
     nextPoints = sanitizePointsValue(partial.pointsValue);
   }
 
-  const nextCfg: QuizMetaConfig = {
-    availableUntil: nextDeadline,
-    pointsValue: nextPoints,
-  };
+  let nextPartialPoints = current.partialPoints;
+  if (partial.partialPoints !== undefined) {
+    nextPartialPoints = sanitizePartialPoints(partial.partialPoints);
+  }
 
-  if (!nextCfg.availableUntil && nextCfg.pointsValue <= 0) {
+  const nextCfg: QuizMetaConfig = nextPartialPoints
+    ? { availableUntil: nextDeadline, pointsValue: nextPoints, partialPoints: nextPartialPoints }
+    : { availableUntil: nextDeadline, pointsValue: nextPoints };
+
+  if (!nextCfg.availableUntil && nextCfg.pointsValue <= 0 && !nextCfg.partialPoints) {
     delete map[quizId];
   } else {
     map[quizId] = nextCfg;
@@ -225,7 +258,7 @@ export async function getQuizPointsByUser(opts: {
 }): Promise<Record<string, MonthlyQuizPointsEntry>> {
   const configs = await getQuizConfigsMap();
   const scoringQuizIds = Object.entries(configs)
-    .filter(([, cfg]) => cfg.pointsValue > 0)
+    .filter(([, cfg]) => cfg.pointsValue > 0 || (cfg.partialPoints && Object.keys(cfg.partialPoints).length > 0))
     .map(([id]) => id);
 
   if (scoringQuizIds.length === 0) {
@@ -288,7 +321,12 @@ export async function getQuizPointsByUser(opts: {
     }
 
     const cfg = configs[r.quizId];
-    const pts = computeQuizEarnedPoints(r.quiz.questions, r.totalScore, cfg?.pointsValue || 0);
+    const pts = computeQuizEarnedPoints(
+      r.quiz.questions,
+      r.totalScore,
+      cfg?.pointsValue || 0,
+      cfg?.partialPoints
+    );
     if (pts <= 0) continue;
 
     if (!byUser[u.id]) {

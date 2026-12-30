@@ -2,7 +2,13 @@ import { Request, Response } from "express";
 import { prisma } from "../config/database";
 import { success, error, badRequest, unauthorized } from "../utils/response.utils";
 import { finalizeIfExpiredInProgress } from "./quiz.controller";
-import { getQuizConfigsMap, setQuizConfig, removeQuizConfig, isQuizExpired } from "../services/quizDeadline.service";
+import {
+  getQuizConfigsMap,
+  setQuizConfig,
+  removeQuizConfig,
+  isQuizExpired,
+  computeQuizEarnedPoints,
+} from "../services/quizDeadline.service";
 import { sendPushToAllActiveServos } from "../services/push.service";
 
 function buildQuizPublishedPushPayload(title: string, pointsValue: number, availableUntil: string | null) {
@@ -46,12 +52,29 @@ export async function getAllQuizzesAdmin(req: Request, res: Response) {
       const cfg = configs[quiz.id] || { availableUntil: null, pointsValue: 0 };
       const normalizedResults = [];
       for (const r of quiz.results) {
-        normalizedResults.push(await finalizeIfExpiredInProgress(r, quiz.timeLimitMinutes));
+        const finalized = await finalizeIfExpiredInProgress(r, quiz.timeLimitMinutes);
+        const meta =
+          finalized.answers && typeof finalized.answers === "object"
+            ? (finalized.answers as any).__meta
+            : undefined;
+        const pointsEarned = meta?.inProgress
+          ? 0
+          : computeQuizEarnedPoints(
+              quiz.questions,
+              finalized.totalScore,
+              cfg.pointsValue,
+              cfg.partialPoints
+            );
+        normalizedResults.push({
+          ...finalized,
+          pointsEarned,
+        });
       }
       normalizedQuizzes.push({
         ...quiz,
         availableUntil: cfg.availableUntil,
         pointsValue: cfg.pointsValue,
+        partialPoints: cfg.partialPoints,
         isExpired: isQuizExpired(cfg.availableUntil),
         results: normalizedResults,
       });

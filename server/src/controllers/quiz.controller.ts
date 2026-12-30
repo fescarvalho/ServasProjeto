@@ -130,7 +130,7 @@ export async function getAvailableQuizzes(req: Request, res: Response): Promise<
       const pointsValue = cfg.pointsValue;
       const expired = isQuizExpired(availableUntil);
       const pointsEarned = isAnswered
-        ? computeQuizEarnedPoints(quiz.questions, myRes!.totalScore, pointsValue)
+        ? computeQuizEarnedPoints(quiz.questions, myRes!.totalScore, pointsValue, cfg.partialPoints)
         : 0;
 
       response.push({
@@ -444,7 +444,12 @@ export async function submitQuizResult(req: Request, res: Response): Promise<voi
     const finalTimeSpent = Math.min(maxSeconds, Math.max(Number(timeSpentSeconds) || 0, serverElapsed));
 
     const quizCfg = (await getQuizConfigsMap())[quiz.id] || { availableUntil: null, pointsValue: 0 };
-    const pointsEarned = computeQuizEarnedPoints(questions, totalScore, quizCfg.pointsValue);
+    const pointsEarned = computeQuizEarnedPoints(
+      questions,
+      totalScore,
+      quizCfg.pointsValue,
+      quizCfg.partialPoints
+    );
 
     const nextMeta: Record<string, any> = {
       ...existingMeta,

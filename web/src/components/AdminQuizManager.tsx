@@ -683,13 +683,18 @@ export function AdminQuizManager() {
                               const leftScreenFlag = Boolean(meta?.autoClosedOnLeave);
                               const multiDeviceFlag = Boolean(meta?.multiDeviceBlocked);
                               const inProgressFlag = Boolean(meta?.inProgress);
-                              const earnedRankingPts = Boolean(
-                                !inProgressFlag &&
-                                  quiz.pointsValue &&
-                                  quiz.pointsValue > 0 &&
-                                  multipleChoiceQuestions > 0 &&
-                                  r.totalScore >= multipleChoiceQuestions
-                              );
+                              const earnedPts = inProgressFlag
+                                ? 0
+                                : typeof (r as any).pointsEarned === "number"
+                                  ? (r as any).pointsEarned
+                                  : typeof meta?.pointsEarned === "number"
+                                    ? meta.pointsEarned
+                                    : quiz.pointsValue &&
+                                        quiz.pointsValue > 0 &&
+                                        multipleChoiceQuestions > 0 &&
+                                        r.totalScore >= multipleChoiceQuestions
+                                      ? quiz.pointsValue
+                                      : 0;
 
                               const globalShort = formatServoName(r.responderName, r.userId);
                               const localShort = localShortMap.byId[r.userId || r.id] || globalShort;
@@ -875,9 +880,9 @@ export function AdminQuizManager() {
                                         {formattedDate && <span>• {formattedDate}</span>}
                                       </span>
 
-                                      {(earnedRankingPts || leftScreenFlag || multiDeviceFlag) && (
+                                      {(earnedPts > 0 || leftScreenFlag || multiDeviceFlag) && (
                                         <div style={{ display: "flex", flexWrap: "wrap", gap: "4px", alignItems: "center" }}>
-                                          {earnedRankingPts && (
+                                          {earnedPts > 0 && (
                                             <span
                                               style={{
                                                 fontSize: "0.68rem",
@@ -890,7 +895,7 @@ export function AdminQuizManager() {
                                                 whiteSpace: "nowrap",
                                               }}
                                             >
-                                              🏆 +{quiz.pointsValue} {quiz.pointsValue === 1 ? "pt" : "pts"}
+                                              🏆 +{earnedPts} {earnedPts === 1 ? "pt" : "pts"}
                                             </span>
                                           )}
                                           {leftScreenFlag && (
