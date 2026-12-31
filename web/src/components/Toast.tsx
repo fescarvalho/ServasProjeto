@@ -135,7 +135,7 @@ export function ConfirmModal({ message, onConfirm, onCancel }: ConfirmModalProps
                         onClick={onConfirm}
                         style={{
                             flex: 1, padding: "10px", borderRadius: "8px",
-                            border: "none", background: theme.colors.primary,
+                            border: "none", background: theme.colors.primaryFill,
                             color: "white", fontWeight: "bold", cursor: "pointer", fontSize: "0.9rem",
                         }}
                     >

@@ -577,7 +577,7 @@ export function PrizeManagerModal({ onClose, onUpdated }: PrizeManagerModalProps
                                             padding: "10px 14px",
                                             borderRadius: "10px",
                                             border: "none",
-                                            background: theme.colors.primary,
+                                            background: theme.colors.primaryFill,
                                             color: "#FFFFFF",
                                             fontWeight: 800,
                                             fontSize: "0.84rem",

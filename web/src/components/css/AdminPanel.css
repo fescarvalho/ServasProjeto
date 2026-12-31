@@ -93,7 +93,7 @@
 }
 
 .tool-card-btn {
-  background: #ffffff;
+  background: var(--color-surface);
   border: 1px solid var(--color-border-light, #E5DEC9);
   border-radius: 10px;
   padding: 10px 6px;
@@ -128,7 +128,7 @@
 
 /* ─── 3. ACORDEÃO DO MURAL DE AVISOS ─────────────────────────────────────── */
 .notice-accordion {
-  background: #ffffff;
+  background: var(--color-surface);
   border: 1px solid var(--color-border-light, #E5DEC9);
   border-radius: 12px;
   margin-bottom: 14px;
@@ -138,14 +138,14 @@
 
 .notice-accordion-header {
   width: 100%;
-  background: #FFFBEB;
+  background: var(--color-warning-soft);
   border: none;
   padding: 12px 16px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   cursor: pointer;
-  color: #92400E;
+  color: var(--color-warning-dark);
   font-weight: 700;
   font-size: 0.85rem;
   text-transform: none;
@@ -153,7 +153,7 @@
 
 .notice-accordion-body {
   padding: 12px 14px 4px 14px;
-  border-top: 1px solid #FDE68A;
+  border-top: 1px solid var(--color-warning-border);
 }
 
 /* ─── 4. NAVEGAÇÃO DE ABAS (Desktop Top + Mobile Bottom Bar) ─────────────── */
@@ -161,7 +161,7 @@
   display: flex;
   gap: 6px;
   margin-bottom: 16px;
-  background: #ffffff;
+  background: var(--color-surface);
   border: 1px solid var(--color-border-light, #E5DEC9);
   border-radius: 12px;
   padding: 5px;
@@ -186,7 +186,7 @@
 }
 
 .admin-tab.active {
-  background: var(--color-primary, #4A3222);
+  background: var(--color-primary-fill, #4A3222);
   color: #ffffff;
   box-shadow: 0 3px 10px rgba(74, 50, 34, 0.25);
 }
@@ -202,8 +202,9 @@
     border: none;
     border-top: 1px solid var(--color-border, #D5CBB8);
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
-    background: #ffffff;
-    box-shadow: 0 -4px 20px rgba(44, 26, 16, 0.14);
+    background: var(--color-surface-bar);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.24);
     z-index: 950;
   }
 
@@ -225,7 +226,7 @@
 }
 
 .admin-kpi-card {
-  background: #ffffff;
+  background: var(--color-surface);
   border: 1px solid var(--color-border-light, #E5DEC9);
   border-radius: 10px;
   padding: 10px 12px;
@@ -257,7 +258,7 @@
 .btn-action-primary {
   flex: 1.3;
   padding: 12px 14px;
-  background: var(--color-primary, #4A3222);
+  background: var(--color-primary-fill, #4A3222);
   color: #ffffff;
   border: none;
   border-radius: 10px;
@@ -274,7 +275,7 @@
 .btn-action-secondary {
   flex: 1;
   padding: 12px 10px;
-  background: #ffffff;
+  background: var(--color-surface);
   color: var(--color-primary, #4A3222);
   border: 1px solid var(--color-border, #D5CBB8);
   border-radius: 10px;
@@ -289,12 +290,12 @@
 
 /* ─── 6. FORMULÁRIO DE MISSA ─────────────────────────────────────────────── */
 .new-mass-card {
-  background-color: #ffffff;
+  background-color: var(--color-surface);
   border: 1px solid var(--color-border, #D5CBB8);
   border-radius: 14px;
   padding: 18px;
   margin-bottom: 18px;
-  box-shadow: 0 6px 20px rgba(44, 26, 16, 0.08);
+  box-shadow: var(--shadow-base);
 }
 
 .section-title {
@@ -336,16 +337,17 @@
   border-radius: 8px;
   font-size: 0.92rem;
   outline: none;
-  background: #ffffff;
+  background: var(--color-surface-subtle);
+  color: var(--color-text-main);
 }
 
 .form-input:focus {
-  border-color: var(--color-primary, #4A3222);
-  box-shadow: 0 0 0 3px rgba(74, 50, 34, 0.12);
+  border-color: var(--color-secondary, #B8925A);
+  box-shadow: 0 0 0 3px rgba(184, 146, 90, 0.22);
 }
 
 .btn-create {
-  background-color: var(--color-primary, #4A3222);
+  background-color: var(--color-primary-fill, #4A3222);
   color: #ffffff;
   border: none;
   padding: 12px;
@@ -364,17 +366,17 @@
 
 /* ─── 7. CARDS DE MISSA (MOBILE-FIRST) ───────────────────────────────────── */
 .admin-mass-card {
-  background: #ffffff;
+  background: var(--color-surface);
   border: 1px solid var(--color-border-light, #E5DEC9);
   border-radius: 14px;
   padding: 16px;
   margin-bottom: 14px;
-  box-shadow: 0 3px 12px rgba(44, 26, 16, 0.06);
+  box-shadow: var(--shadow-base);
 }
 
 .admin-mass-card.solemnity {
-  border: 2px solid #D97706;
-  background: linear-gradient(180deg, #FFFBEB 0%, #FFFFFF 35%);
+  border: 2px solid var(--color-solemnity-border);
+  background: var(--color-surface);
 }
 
 .admin-mass-top {
@@ -389,7 +391,7 @@
   width: 54px;
   height: 54px;
   border-radius: 10px;
-  background: var(--color-primary, #4A3222);
+  background: var(--color-primary-fill, #4A3222);
   color: #FDFBF7;
   display: flex;
   flex-direction: column;
@@ -400,7 +402,7 @@
 }
 
 .admin-date-box.solemnity {
-  background: linear-gradient(180deg, #D97706 0%, #B45309 100%);
+  background: var(--color-solemnity-header-bg);
 }
 
 .admin-date-box .day {
@@ -453,7 +455,7 @@
   height: 34px;
   border-radius: 8px;
   border: 1px solid var(--color-border-light, #E5DEC9);
-  background: #FAF8F5;
+  background: var(--color-surface-subtle);
   color: var(--color-text-secondary, #5A4332);
   display: flex;
   align-items: center;
@@ -463,9 +465,9 @@
 }
 
 .btn-card-icon.danger {
-  color: #B91C1C;
-  background: #FEF2F2;
-  border-color: #FECACA;
+  color: var(--color-danger);
+  background: var(--color-danger-light);
+  border-color: var(--color-danger);
 }
 
 /* Barra de Status + Lotação */
@@ -476,7 +478,7 @@
   justify-content: space-between;
   gap: 8px;
   padding: 10px 12px;
-  background: #F7F5F0;
+  background: var(--color-surface-subtle);
   border-radius: 10px;
   margin-bottom: 12px;
 }
@@ -508,8 +510,8 @@
 }
 
 .admin-signup-row {
-  border: 1px solid #EFECE6;
-  background: #FFFFFF;
+  border: 1px solid var(--color-border-light);
+  background: var(--color-surface);
   border-radius: 10px;
   padding: 10px 12px;
   display: flex;
@@ -518,8 +520,8 @@
 }
 
 .admin-signup-row.reserva {
-  background: #FFFBEB;
-  border-color: #FDE68A;
+  background: var(--color-warning-soft);
+  border-color: var(--color-warning-border);
 }
 
 .admin-signup-main {
@@ -544,7 +546,7 @@
   font-weight: 700;
   border-radius: 8px !important;
   border: 1px solid var(--color-border, #D5CBB8) !important;
-  background: #F7F5F0 !important;
+  background: var(--color-surface-subtle) !important;
   color: var(--color-primary, #4A3222) !important;
 }
 
@@ -554,7 +556,7 @@
   justify-content: space-between;
   gap: 6px;
   padding-top: 6px;
-  border-top: 1px dashed #EFECE6;
+  border-top: 1px dashed var(--color-border-light);
 }
 
 .chip-action {
@@ -584,7 +586,7 @@
 }
 
 .servo-member-card {
-  background: #ffffff;
+  background: var(--color-surface);
   border: 1px solid var(--color-border-light, #E5DEC9);
   border-radius: 12px;
   padding: 14px;
@@ -599,7 +601,7 @@
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  background: var(--color-background-light, #EFECE6);
+  background: var(--color-surface-muted);
   color: var(--color-primary, #4A3222);
   border: 1px solid var(--color-border, #D5CBB8);
   display: flex;
@@ -614,7 +616,7 @@
 .serva-modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+  background: rgba(0, 0, 0, 0.65);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -623,14 +625,15 @@
 }
 
 .serva-modal {
-  background: #ffffff;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-light);
   border-radius: 14px;
   padding: 24px;
   width: 100%;
   max-width: 440px;
   max-height: 90vh;
   overflow-y: auto;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
 }
 
 .admin-table {

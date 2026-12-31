@@ -293,7 +293,7 @@ export function AdminQuizManager() {
         {!showForm && (
           <button
             onClick={() => { resetForm(); setShowForm(true); }}
-            style={{ display: "flex", alignItems: "center", gap: "8px", background: theme.colors.primary, color: "white", padding: "10px 16px", borderRadius: "8px", border: "none", fontWeight: "bold", cursor: "pointer" }}
+            style={{ display: "flex", alignItems: "center", gap: "8px", background: theme.colors.primaryFill, color: "white", padding: "10px 16px", borderRadius: "8px", border: "none", fontWeight: "bold", cursor: "pointer" }}
           >
             <PlusCircle size={20} /> Novo AVA
           </button>
@@ -535,7 +535,7 @@ export function AdminQuizManager() {
             <button type="button" onClick={resetForm} style={{ padding: "10px 20px", border: "none", borderRadius: "8px", background: "#e0e0e0", color: "#333", fontWeight: "bold", cursor: "pointer" }}>
               Cancelar
             </button>
-            <button type="submit" disabled={saving} style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 20px", border: "none", borderRadius: "8px", background: theme.colors.primary, color: "white", fontWeight: "bold", cursor: "pointer", opacity: saving ? 0.7 : 1 }}>
+            <button type="submit" disabled={saving} style={{ display: "flex", alignItems: "center", gap: "8px", padding: "10px 20px", border: "none", borderRadius: "8px", background: theme.colors.primaryFill, color: "white", fontWeight: "bold", cursor: "pointer", opacity: saving ? 0.7 : 1 }}>
               {saving ? <Loader2 size={18} className="spin" /> : <Save size={18} />}
               Salvar AVA
             </button>

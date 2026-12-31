@@ -1787,7 +1787,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                         padding: "5px 9px",
                         borderRadius: "999px",
                         border: `1px solid ${isActivePreset ? theme.colors.primary : theme.colors.border}`,
-                        background: isActivePreset ? theme.colors.primary : "#FAF8F5",
+                        background: isActivePreset ? theme.colors.primaryFill : "#FAF8F5",
                         color: isActivePreset ? "#FFFFFF" : theme.colors.primary,
                         fontSize: "0.73rem",
                         fontWeight: 800,
@@ -2020,7 +2020,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
             <CalendarOff size={17} />
             <span>Ausência</span>
             {myUnavailabilities.length > 0 && (
-              <span style={{ position: "absolute", top: 2, right: isMobile ? 6 : 6, background: theme.colors.primary, color: "white", fontSize: "0.58rem", fontWeight: "bold", padding: "1px 4px", borderRadius: "8px" }}>
+              <span style={{ position: "absolute", top: 2, right: isMobile ? 6 : 6, background: theme.colors.primaryFill, color: "white", fontSize: "0.58rem", fontWeight: "bold", padding: "1px 4px", borderRadius: "8px" }}>
                 {myUnavailabilities.length}
               </span>
             )}
@@ -2180,7 +2180,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
             {teamPhotosCount > 0 && (
               <span
                 style={{
-                  background: theme.colors.primary,
+                  background: theme.colors.primaryFill,
                   color: "#FDFBF7",
                   fontSize: "0.65rem",
                   fontWeight: 900,
@@ -2906,7 +2906,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                           padding: "7px 10px",
                           borderRadius: "8px",
                           border: "none",
-                          background: theme.colors.primary,
+                          background: theme.colors.primaryFill,
                           color: "#ffffff",
                           fontSize: "0.76rem",
                           fontWeight: 700,
@@ -3087,9 +3087,9 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                   maxWidth: "220px",
                   padding: "8px 12px",
                   borderRadius: "8px",
-                  border: `1px solid ${!onlyMyMasses ? theme.colors.primary : theme.colors.border}`,
-                  background: !onlyMyMasses ? theme.colors.primary : "white",
-                  color: !onlyMyMasses ? "white" : theme.colors.textSecondary,
+                  border: `1px solid ${!onlyMyMasses ? theme.colors.secondary : theme.colors.border}`,
+                  background: !onlyMyMasses ? theme.colors.primaryFill : theme.colors.surface,
+                  color: !onlyMyMasses ? "#FDFBF7" : theme.colors.textSecondary,
                   fontWeight: "bold",
                   fontSize: "0.78rem",
                   cursor: "pointer",
@@ -3108,9 +3108,9 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                   maxWidth: "220px",
                   padding: "8px 12px",
                   borderRadius: "8px",
-                  border: `1px solid ${onlyMyMasses ? theme.colors.primary : theme.colors.border}`,
-                  background: onlyMyMasses ? theme.colors.primary : "white",
-                  color: onlyMyMasses ? "white" : theme.colors.textSecondary,
+                  border: `1px solid ${onlyMyMasses ? theme.colors.secondary : theme.colors.border}`,
+                  background: onlyMyMasses ? theme.colors.primaryFill : theme.colors.surface,
+                  color: onlyMyMasses ? "#FDFBF7" : theme.colors.textSecondary,
                   fontWeight: "bold",
                   fontSize: "0.78rem",
                   cursor: "pointer",
@@ -3136,7 +3136,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                   const isMyRequest = sr.requesterId === user.id;
                   const blockedSwapBySuspension = !isMyRequest && isSuspendedForDate(massDateBrKey);
                   return (
-                    <div key={sr.id} style={{ padding: "12px 15px", borderBottom: `1px solid ${theme.colors.warningLight}`, display: "flex", flexDirection: "column", gap: "6px" }}>
+                    <div key={sr.id} style={{ padding: "12px 15px", borderBottom: `1px solid ${theme.colors.warningBorder}`, display: "flex", flexDirection: "column", gap: "6px" }}>
                       <div style={{ fontSize: "0.9rem", color: theme.colors.textMain }}>
                         <strong>{formatServoName(sr.signup.user.name, sr.signup.user?.id || sr.requesterId)}</strong> não pode atender a <strong>{sr.signup.mass.name || massDate}</strong>
                       </div>
@@ -3158,8 +3158,8 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                             padding: "6px 14px",
                             borderRadius: "20px",
                             border: "none",
-                            background: blockedSwapBySuspension ? "#FEE2E2" : theme.colors.successLight,
-                            color: blockedSwapBySuspension ? "#991B1B" : theme.colors.successDark,
+                            background: blockedSwapBySuspension ? theme.colors.dangerLight : theme.colors.successLight,
+                            color: blockedSwapBySuspension ? theme.colors.dangerDark : theme.colors.successDark,
                             fontWeight: "bold",
                             cursor: blockedSwapBySuspension ? "not-allowed" : "pointer",
                             fontSize: "0.8rem",
@@ -3192,7 +3192,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
               /* --- LISTA AGRUPADA POR DIA (1 dia por vez no celular com scroll-snap) --- */
               <div>
                 {isMobile && groupedMassesByDay.length > 1 && (
-                  <div style={{ textAlign: "center", fontSize: "0.72rem", color: "#8C7360", fontWeight: 700, marginBottom: "6px" }}>
+                  <div style={{ textAlign: "center", fontSize: "0.72rem", color: theme.colors.textLight, fontWeight: 700, marginBottom: "6px" }}>
                     ↔ Deslize para navegar entre os dias ({groupedMassesByDay.length} dias no mês)
                   </div>
                 )}
@@ -3261,16 +3261,14 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                           scrollSnapAlign: isMobile ? "center" : undefined,
                           scrollSnapStop: isMobile ? "always" : undefined,
                           scrollMarginTop: "24px",
-                          background: "#FFFFFF",
+                          background: theme.colors.surface,
                           borderRadius: "18px",
                           border: hasSolemnity
-                            ? "1.5px solid #D97706"
+                            ? `1.5px solid ${theme.colors.solemnityBorder}`
                             : myConfirmedInDay
-                              ? "1.5px solid #B8925A"
+                              ? `1.5px solid ${theme.colors.secondary}`
                               : `1px solid ${theme.colors.border}`,
-                          boxShadow: hasSolemnity
-                            ? "0 8px 24px rgba(217, 119, 6, 0.16)"
-                            : "0 6px 20px rgba(44, 26, 16, 0.07)",
+                          boxShadow: `0 6px 20px ${theme.colors.shadowBase}`,
                           overflow: "hidden",
                           display: "flex",
                           flexDirection: "column",
@@ -3281,8 +3279,8 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                         <div
                           style={{
                             background: hasSolemnity
-                              ? "linear-gradient(135deg, #92400E 0%, #D97706 100%)"
-                              : "linear-gradient(135deg, #3E2723 0%, #5A3E2B 100%)",
+                              ? theme.colors.solemnityHeaderGradient
+                              : theme.colors.dayHeaderGradient,
                             color: "#FDFBF7",
                             padding: "14px 16px",
                             display: "flex",
@@ -3541,44 +3539,44 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                             if (jaEstouInscrita && !souReserva) {
                               statusPill = {
                                 label: "✓ Escalado(a)",
-                                bg: "#DCFCE7",
-                                color: "#166534",
-                                border: "#86EFAC",
+                                bg: theme.colors.successLight,
+                                color: theme.colors.successDark,
+                                border: theme.colors.successBorder,
                               };
                             } else if (jaEstouInscrita && souReserva) {
                               statusPill = {
                                 label: "⏳ Na Reserva",
-                                bg: "#FEF3C7",
-                                color: "#92400E",
-                                border: "#FDE68A",
+                                bg: theme.colors.warningLight,
+                                color: theme.colors.warningDark,
+                                border: theme.colors.warningBorder,
                               };
                             } else if (!estaAberto && !prazoEncerrado) {
                               statusPill = {
                                 label: "🔒 Aguardando abertura",
-                                bg: "#F5EFE6",
-                                color: "#785A3C",
-                                border: "#E5DEC9",
+                                bg: theme.colors.surfaceMuted,
+                                color: theme.colors.textSecondary,
+                                border: theme.colors.borderLight,
                               };
                             } else if (!prazoEncerrado && isTuriferarioSlotReservedForMale) {
                               statusPill = {
                                 label: "🔥 1 vaga (Turiferário)",
-                                bg: "#FFEDD5",
-                                color: "#9A3412",
-                                border: "#FED7AA",
+                                bg: theme.colors.ruralLight,
+                                color: theme.colors.ruralDark,
+                                border: theme.colors.ruralBorder,
                               };
                             } else if (!prazoEncerrado && !lotado) {
                               statusPill = {
                                 label: `${vagasRestantes} ${vagasRestantes === 1 ? "vaga livre" : "vagas livres"}`,
-                                bg: "#F0FDF4",
-                                color: "#15803D",
-                                border: "#BBF7D0",
+                                bg: theme.colors.successSoft,
+                                color: theme.colors.successDark,
+                                border: theme.colors.successBorder,
                               };
                             } else if (!prazoEncerrado && lotado) {
                               statusPill = {
                                 label: "Vagas completas",
-                                bg: "#FFFBEB",
-                                color: "#B45309",
-                                border: "#FDE68A",
+                                bg: theme.colors.warningSoft,
+                                color: theme.colors.warningDark,
+                                border: theme.colors.warningBorder,
                               };
                             }
 
@@ -3589,10 +3587,10 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                   padding: "16px",
                                   borderTop: mIdx > 0 ? `1.5px solid ${theme.colors.borderLight}` : "none",
                                   background: jaEstouInscrita && !souReserva
-                                    ? "linear-gradient(180deg, #FFFDF8 0%, #FFFFFF 100%)"
+                                    ? theme.colors.surfaceEnrolled
                                     : isInativa
-                                      ? "#FAF8F5"
-                                      : "#FFFFFF",
+                                      ? theme.colors.surfaceSubtle
+                                      : theme.colors.surface,
                                   opacity: isInativa ? 0.86 : 1,
                                   display: "flex",
                                   flexDirection: "column",
@@ -3615,7 +3613,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                         display: "inline-flex",
                                         alignItems: "center",
                                         gap: "5px",
-                                        background: "#F5EFE6",
+                                        background: theme.colors.surfaceMuted,
                                         color: theme.colors.primary,
                                         border: `1px solid ${theme.colors.border}`,
                                         padding: "5px 11px",
@@ -3633,7 +3631,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                           fontSize: "0.76rem",
                                           fontWeight: 700,
                                           color: theme.colors.textSecondary,
-                                          background: "#FAF8F5",
+                                          background: theme.colors.surfaceSubtle,
                                           border: `1px solid ${theme.colors.borderLight}`,
                                           padding: "4px 9px",
                                           borderRadius: "8px",
@@ -3649,9 +3647,9 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                         fontWeight: 800,
                                         padding: "4px 8px",
                                         borderRadius: "8px",
-                                        background: pts >= 3 ? "#FFEDD5" : pts >= 2 ? "#FEF3C7" : "#F7F5F0",
-                                        color: pts >= 3 ? "#9A3412" : pts >= 2 ? "#92400E" : "#5A4332",
-                                        border: `1px solid ${pts >= 3 ? "#FDBA74" : pts >= 2 ? "#FDE68A" : theme.colors.borderLight}`,
+                                        background: pts >= 3 ? theme.colors.ruralLight : pts >= 2 ? theme.colors.warningLight : theme.colors.surfaceSubtle,
+                                        color: pts >= 3 ? theme.colors.ruralDark : pts >= 2 ? theme.colors.warningDark : theme.colors.textSecondary,
+                                        border: `1px solid ${pts >= 3 ? theme.colors.ruralBorder : pts >= 2 ? theme.colors.warningBorder : theme.colors.borderLight}`,
                                       }}
                                     >
                                       +{pts} {pts === 1 ? "pt" : "pts"}
@@ -3664,9 +3662,9 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                           fontWeight: 800,
                                           padding: "4px 8px",
                                           borderRadius: "8px",
-                                          background: "#FEF3C7",
-                                          color: "#B45309",
-                                          border: "1px solid #FDE68A",
+                                          background: theme.colors.warningLight,
+                                          color: theme.colors.warningDark,
+                                          border: `1px solid ${theme.colors.warningBorder}`,
                                         }}
                                       >
                                         👑 Solenidade
@@ -3700,8 +3698,8 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                 {jaEstouInscrita && !souReserva && mass.published && (
                                   <div
                                     style={{
-                                      background: "linear-gradient(135deg, #4A3222 0%, #6A4932 100%)",
-                                      border: "1.5px solid #D4A44C",
+                                      background: "linear-gradient(135deg, #3A2518 0%, #5B3B26 100%)",
+                                      border: "1.5px solid #C89E52",
                                       borderRadius: "10px",
                                       padding: "8px 12px",
                                       display: "flex",
@@ -3709,7 +3707,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                       justifyContent: "space-between",
                                       gap: "8px",
                                       flexWrap: "wrap",
-                                      boxShadow: "0 3px 10px rgba(74, 50, 34, 0.14)",
+                                      boxShadow: "0 3px 10px rgba(0, 0, 0, 0.18)",
                                     }}
                                   >
                                     <span style={{ fontSize: "0.74rem", fontWeight: 700, color: "#F3D99B" }}>
@@ -3735,7 +3733,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                 {/* LINHA 2: BARRA VISUAL DE VAGAS */}
                                 <div
                                   style={{
-                                    background: "#FAF8F5",
+                                    background: theme.colors.surfaceSubtle,
                                     border: `1px solid ${theme.colors.borderLight}`,
                                     borderRadius: "10px",
                                     padding: "8px 11px",
@@ -3768,7 +3766,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                       style={{
                                         fontSize: "0.72rem",
                                         fontWeight: 800,
-                                        color: lotado ? "#B45309" : "#166534",
+                                        color: lotado ? theme.colors.warningDark : theme.colors.successDark,
                                       }}
                                     >
                                       {lotado
@@ -3781,7 +3779,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                       width: "100%",
                                       height: "6px",
                                       borderRadius: "999px",
-                                      background: "#EAE3D5",
+                                      background: theme.colors.progressTrack,
                                       overflow: "hidden",
                                     }}
                                   >
@@ -3792,7 +3790,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                         borderRadius: "999px",
                                         background: lotado
                                           ? "linear-gradient(90deg, #B8925A 0%, #D97706 100%)"
-                                          : "linear-gradient(90deg, #4A3222 0%, #785A3C 100%)",
+                                          : "linear-gradient(90deg, #64412B 0%, #B8925A 100%)",
                                         transition: "width 0.3s ease",
                                       }}
                                     />
@@ -3807,10 +3805,10 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                   style={
                                     mass.isSolemnity && btnClass === "btn-servir"
                                       ? {
-                                          background: "linear-gradient(135deg, #B45309 0%, #D97706 100%)",
+                                          background: theme.colors.solemnityHeaderGradient,
                                           color: "#FFFFFF",
-                                          boxShadow: "0 4px 12px rgba(217, 119, 6, 0.35)",
-                                          border: "1px solid #F59E0B",
+                                          boxShadow: "0 4px 12px rgba(217, 119, 6, 0.32)",
+                                          border: `1px solid ${theme.colors.solemnityBorder}`,
                                         }
                                       : isBlockedByUnav || isBlockedBySuspension || isBlockedByVeteranCap || Boolean(limitBlockLabel)
                                         ? { whiteSpace: "normal", lineHeight: 1.25 }
@@ -3821,7 +3819,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                 </button>
 
                                 {(limitBlockLabel || isBlockedByVeteranCap) && vagasRestantes > 0 && (
-                                  <div style={{ fontSize: "0.7rem", color: "#8C7360", textAlign: "center", marginTop: "-4px" }}>
+                                  <div style={{ fontSize: "0.7rem", color: theme.colors.textLight, textAlign: "center", marginTop: "-4px" }}>
                                     💡 {isBlockedByVeteranCap
                                       ? "Vagas reservadas para os novos servos até 00h de terça para quarta — depois abre para todos caso sobre vaga!"
                                       : scaleRules.lastMinuteUnlockHours > 0
@@ -3835,9 +3833,9 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                     style={{
                                       padding: "8px 10px",
                                       borderRadius: "10px",
-                                      background: "#ECFDF5",
-                                      border: "1px solid #A7F3D0",
-                                      color: "#166534",
+                                      background: theme.colors.successLight,
+                                      border: `1px solid ${theme.colors.successBorder}`,
+                                      color: theme.colors.successDark,
                                       fontWeight: 800,
                                       fontSize: "0.8rem",
                                       display: "flex",
@@ -3865,7 +3863,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                           padding: "9px 8px",
                                           borderRadius: "10px",
                                           border: `1px solid ${theme.colors.border}`,
-                                          background: "#FAF8F5",
+                                          background: theme.colors.surfaceSubtle,
                                           color: theme.colors.primary,
                                           fontWeight: 800,
                                           cursor: "pointer",
@@ -3888,7 +3886,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                           padding: "9px 8px",
                                           borderRadius: "10px",
                                           border: `1px dashed ${theme.colors.warning}`,
-                                          background: hasOpenRequest ? theme.colors.warningLight : "#FFFDF9",
+                                          background: hasOpenRequest ? theme.colors.warningLight : theme.colors.surfaceWarm,
                                           color: hasOpenRequest ? theme.colors.warningDark : theme.colors.warning,
                                           fontWeight: 800,
                                           cursor: hasOpenRequest ? "default" : "pointer",
@@ -4239,7 +4237,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                             padding: "8px 16px",
                             borderRadius: "8px",
                             border: "none",
-                            background: theme.colors.primary,
+                            background: theme.colors.primaryFill,
                             color: "#FFFFFF",
                             fontSize: "0.82rem",
                             fontWeight: 700,
@@ -4272,10 +4270,10 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
               left: 0,
               right: 0,
               zIndex: 900,
-              background: "rgba(255, 255, 255, 0.96)",
+              background: theme.colors.surfaceBar,
               backdropFilter: "blur(10px)",
               borderTop: `1px solid ${theme.colors.border}`,
-              boxShadow: "0 -4px 16px rgba(44, 26, 16, 0.08)",
+              boxShadow: `0 -4px 16px ${theme.colors.shadowBase}`,
               display: "flex",
               justifyContent: "space-around",
               alignItems: "center",
@@ -4304,7 +4302,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                     padding: "4px 2px",
                     border: "none",
                     background: "transparent",
-                    color: isActive ? theme.colors.primary : "#8C7360",
+                    color: isActive ? theme.colors.primary : theme.colors.textLight,
                     fontWeight: isActive ? 800 : 600,
                     fontSize: "0.68rem",
                     cursor: "pointer",
