@@ -60,7 +60,7 @@ export function BadgesModal({ masses, userId, userName, onClose }: BadgesModalPr
       if (!signup) continue;
 
       const d = new Date(mass.date);
-      const pts = mass.points !== undefined && mass.points !== null ? mass.points : getMassPoints(mass.date);
+      const pts = mass.points !== undefined && mass.points !== null ? mass.points : getMassPoints(mass.date, mass.local);
       const roleNorm = (signup.role || "Auxiliar")
         .trim()
         .toLowerCase()

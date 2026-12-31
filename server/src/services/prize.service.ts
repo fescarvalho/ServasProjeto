@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { prisma } from "../config/database";
 import { getMonthlyQuizPointsByUser } from "./quizDeadline.service";
+import { getMassPointsForDate } from "../utils/massPoints.utils";
 
 const PRIZE_META_PREFIX = "__SYS_PRIZE_STATE__:";
 
@@ -104,14 +105,6 @@ export function getBrazilCurrentYearMonth(): { year: number; month: number; day:
         month: nowBr.getMonth(),
         day: nowBr.getDate(),
     };
-}
-
-function getMassPointsForDate(dateInput: Date | string, manualPoints?: number | null): number {
-    if (manualPoints !== undefined && manualPoints !== null) return manualPoints;
-    const d = new Date(dateInput);
-    if (isNaN(d.getTime())) return 1;
-    const brDate = new Date(d.toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }));
-    return brDate.getDay() === 0 ? 1 : 2;
 }
 
 export async function getSystemPrizeState(): Promise<SystemPrizeState> {
@@ -241,7 +234,7 @@ export async function computeRawMonthRanking(
 
         const isTargetMonth = mMonth === monthZeroBased;
         const isPast = mass.date < now;
-        const pts = getMassPointsForDate(mass.date, mass.points);
+        const pts = getMassPointsForDate(mass.date, mass.points, mass.local);
 
         for (const signup of mass.signups) {
             if (signup.status === "RESERVA") continue;

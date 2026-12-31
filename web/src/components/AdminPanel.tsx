@@ -150,7 +150,7 @@ function MassForm({
   handleSubmit,
   handleCancelEdit,
 }: MassFormProps) {
-  const pointsPreview = newDate ? getMassPoints(newDate + (newTime ? `T${newTime}` : "")) : 1;
+  const pointsPreview = newDate ? getMassPoints(newDate + (newTime ? `T${newTime}` : ""), newLocal) : 1;
 
   return (
     <form onSubmit={handleSubmit} className="form-grid" style={isInline ? { padding: "4px 0" } : {}}>
@@ -178,6 +178,16 @@ function MassForm({
           <option value="SANTA TEREZINHA" />
           <option value="SAO FRANCISCO" />
           <option value="AGUA SANTA" />
+          <option value="QUERENDO" />
+          <option value="OURANIA" />
+          <option value="TUBIACANGA (SAO BENEDITO)" />
+          <option value="CANTINHO" />
+          <option value="BANANEIRAS" />
+          <option value="SANTA LUZIA (BELO MORRO)" />
+          <option value="BARRO BRANCO" />
+          <option value="SAO LOURENCO I" />
+          <option value="SAO LOURENCO II" />
+          <option value="CRUZEIRO" />
         </datalist>
       </div>
       <div className="form-group">

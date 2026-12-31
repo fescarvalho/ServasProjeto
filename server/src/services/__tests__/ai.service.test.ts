@@ -35,6 +35,8 @@ describe("ai.service", () => {
             expect(normalizeLocalName("Popular Nova")).toBe("SANTA TEREZINHA");
             expect(normalizeLocalName("Balneário")).toBe("SAO FRANCISCO");
             expect(normalizeLocalName("Água Santa")).toBe("AGUA SANTA");
+            expect(normalizeLocalName("Coqueiros")).toBe("AGUA SANTA");
+            expect(normalizeLocalName("Água Santa (Coqueiros)")).toBe("AGUA SANTA");
 
             // Outras comunidades/capelas NÃO devem ser descartadas nem sobrescritas
             expect(normalizeLocalName("Capela São José")).toBe("CAPELA SÃO JOSÉ");
