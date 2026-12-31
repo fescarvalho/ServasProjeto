@@ -2606,9 +2606,9 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                   margin: "12px 16px 4px 16px",
                   padding: "12px 14px",
                   borderRadius: "14px",
-                  background: "linear-gradient(135deg, #FFF7ED 0%, #FEF2F2 100%)",
-                  border: "1.5px solid #FDBA74",
-                  boxShadow: "0 4px 12px rgba(180, 83, 9, 0.08)",
+                  background: theme.colors.urgentBg,
+                  border: `1.5px solid ${theme.colors.urgentBorder}`,
+                  boxShadow: `0 4px 12px ${theme.colors.shadowBase}`,
                   display: "flex",
                   flexDirection: "column",
                   gap: "8px",
@@ -2628,12 +2628,12 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                       fontWeight: 900,
                       textTransform: "uppercase",
                       letterSpacing: "0.06em",
-                      color: "#9A3412",
+                      color: theme.colors.ruralDark,
                     }}
                   >
                     🚨 Missa Precisando de Apoio ({urgentSupportItems.length})
                   </span>
-                  <span style={{ fontSize: "0.67rem", fontWeight: 700, color: "#B45309" }}>
+                  <span style={{ fontSize: "0.67rem", fontWeight: 700, color: theme.colors.warningDark }}>
                     Próximas horas
                   </span>
                 </div>
@@ -2658,8 +2658,8 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                       <div
                         key={item.key}
                         style={{
-                          background: "#FFFFFF",
-                          border: "1px solid #FED7AA",
+                          background: theme.colors.surface,
+                          border: `1px solid ${theme.colors.urgentItemBorder}`,
                           borderRadius: "10px",
                           padding: "9px 11px",
                           display: "flex",
@@ -2673,13 +2673,13 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                             style={{
                               fontSize: "0.82rem",
                               fontWeight: 800,
-                              color: "#23170F",
+                              color: theme.colors.textMain,
                               textTransform: "capitalize",
                             }}
                           >
                             {dStr} • {tStr} — {loc}
                           </div>
-                          <div style={{ fontSize: "0.73rem", color: "#9A3412", fontWeight: 700, marginTop: "2px" }}>
+                          <div style={{ fontSize: "0.73rem", color: theme.colors.ruralDark, fontWeight: 700, marginTop: "2px" }}>
                             {item.kind === "SWAP"
                               ? `🤝 ${item.requesterName} pediu substituição (${item.roleLabel})`
                               : `⛪ ${item.slotsLeft === 1 ? "Falta 1 servo(a)" : `Faltam ${item.slotsLeft} servos`} para completar a equipe`}
