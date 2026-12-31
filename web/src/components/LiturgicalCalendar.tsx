@@ -291,34 +291,34 @@ export function LiturgicalCalendar() {
 
             {/* SEÇÃO DE LITURGIA DIÁRIA */}
             <div style={{
-                background: "white",
+                background: theme.colors.surface,
                 border: `1px solid ${theme.colors.border}`,
                 borderRadius: "12px",
                 overflow: "hidden",
-                boxShadow: "0 4px 12px rgba(0,0,0,0.05)",
+                boxShadow: `0 4px 12px ${theme.colors.shadowBase}`,
             }}>
                 <div style={{
                     padding: "16px 20px",
                     borderBottom: `1px solid ${theme.colors.border}`,
-                    background: "#fdf8f5",
+                    background: theme.colors.surfaceSubtle,
                     display: "flex",
                     alignItems: "center",
                     gap: "10px"
                 }}>
                     <BookOpen size={18} color={theme.colors.primary} />
-                    <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: "800", color: "#1a1a2e" }}>Liturgia do Dia</h3>
+                    <h3 style={{ margin: 0, fontSize: "1rem", fontWeight: "800", color: theme.colors.textMain }}>Liturgia do Dia</h3>
                 </div>
 
                 <div style={{ padding: "20px" }}>
                     {loadingLiturgy ? (
                         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "10px", padding: "20px 0" }}>
                             <Loader2 className="animate-spin" size={24} color={theme.colors.primary} />
-                            <p style={{ fontSize: "0.85rem", color: "#666" }}>Buscando leituras...</p>
+                            <p style={{ fontSize: "0.85rem", color: theme.colors.textSecondary }}>Buscando leituras...</p>
                         </div>
                     ) : liturgyError ? (
                         <div style={{ textAlign: "center", padding: "10px 0" }}>
                             <AlertCircle size={32} color={theme.colors.danger} style={{ margin: "0 auto 10px" }} />
-                            <p style={{ fontSize: "0.9rem", color: "#666", margin: "0 0 10px" }}>Não foi possível carregar a liturgia.</p>
+                            <p style={{ fontSize: "0.9rem", color: theme.colors.textSecondary, margin: "0 0 10px" }}>Não foi possível carregar a liturgia.</p>
                             <button
                                 onClick={() => {
                                     const dateStr = selectedDate.toISOString().split('T')[0];
@@ -342,14 +342,14 @@ export function LiturgicalCalendar() {
                         <div className="liturgy-content" style={{
                             fontFamily: "'Playfair Display', 'Georgia', serif",
                             lineHeight: "1.8",
-                            color: "#2c3e50"
+                            color: theme.colors.textMain
                         }}>
                             {liturgy.sections.map((section, idx) => (
                                 <LiturgySectionComponent key={idx} title={section.title} content={section.content} />
                             ))}
                         </div>
                     ) : (
-                        <p style={{ textAlign: "center", fontStyle: "italic", color: "#888" }}>Nenhuma leitura disponível para esta data.</p>
+                        <p style={{ textAlign: "center", fontStyle: "italic", color: theme.colors.textMuted }}>Nenhuma leitura disponível para esta data.</p>
                     )}
                 </div>
             </div>
@@ -368,12 +368,12 @@ function LiturgySectionComponent({ title, content }: { title: string; content: s
     const previewContent = content.length > 200 ? content.substring(0, 200) + "..." : content;
 
     return (
-        <div style={{ marginBottom: "24px", borderBottom: "1px solid #f0f0f0", paddingBottom: "16px" }}>
+        <div style={{ marginBottom: "24px", borderBottom: `1px solid ${theme.colors.borderLight}`, paddingBottom: "16px" }}>
             <h4 style={{
                 fontFamily: "Inter, sans-serif",
                 fontSize: "0.9rem",
                 fontWeight: "800",
-                color: "#5C4033",
+                color: theme.colors.primary,
                 textTransform: "uppercase",
                 letterSpacing: "0.05em",
                 margin: "0 0 12px 0",
@@ -387,7 +387,7 @@ function LiturgySectionComponent({ title, content }: { title: string; content: s
                 fontSize: "1.05rem",
                 textAlign: "justify",
                 whiteSpace: "pre-wrap",
-                color: "#333"
+                color: theme.colors.textMain
             }}>
                 {isExpanded ? content : previewContent}
             </div>
@@ -397,7 +397,7 @@ function LiturgySectionComponent({ title, content }: { title: string; content: s
                     style={{
                         background: "none",
                         border: "none",
-                        color: "#5C4033",
+                        color: theme.colors.primary,
                         fontSize: "0.85rem",
                         fontWeight: "700",
                         padding: "8px 0",
@@ -428,5 +428,5 @@ function LiturgicalInfo({ color }: { color: LiturgicalColor }) {
         vermelho: "O vermelho recorda o fogo do Espírito Santo e o sangue dos mártires. Usado em Pentecostes e nas festas dos apóstolos e mártires.",
         rosa: "O rosa é uma atenuação do roxo, sinal de alegria no meio da espera. Usado no 3.º Domingo do Advento (Gaudete) e no 4.º Domingo da Quaresma (Laetare).",
     };
-    return <p style={{ margin: 0, fontSize: "0.9rem", lineHeight: 1.6, color: "#444" }}>{infos[color]}</p>;
+    return <p style={{ margin: 0, fontSize: "0.9rem", lineHeight: 1.6, color: theme.colors.textSecondary }}>{infos[color]}</p>;
 }

@@ -25,13 +25,11 @@ function getBrDateStr(date: Date): string {
 function getColorBadgeStyle(cor?: string): { bg: string; text: string; border: string } {
     const norm = (cor || "").toLowerCase();
     if (norm.includes("roxo") || norm.includes("róseo") || norm.includes("rosa")) {
-        return norm.includes("rosa")
-            ? { bg: "#FDF2F8", text: "#BE185D", border: "#FBCFE8" }
-            : { bg: "#F5F3FF", text: "#6D28D9", border: "#DDD6FE" };
+        return { bg: theme.colors.purpleBg, text: theme.colors.purpleAccent, border: theme.colors.purpleBorder };
     }
-    if (norm.includes("vermelho")) return { bg: "#FEF2F2", text: "#B91C1C", border: "#FECACA" };
-    if (norm.includes("verde")) return { bg: "#F0FDF4", text: "#15803D", border: "#BBF7D0" };
-    return { bg: "#FAF8F5", text: "#8C6530", border: "#E5DEC9" }; // Branco / Dourado
+    if (norm.includes("vermelho")) return { bg: theme.colors.dangerLight, text: theme.colors.dangerDark, border: theme.colors.danger };
+    if (norm.includes("verde")) return { bg: theme.colors.successSoft, text: theme.colors.successDark, border: theme.colors.successBorder };
+    return { bg: theme.colors.surfaceSubtle, text: theme.colors.primary, border: theme.colors.border }; // Branco / Dourado
 }
 
 interface Prayer {
@@ -270,8 +268,8 @@ export function Prayers() {
                 onClick={() => setShowLiturgyModal(true)}
                 style={{
                     width: "100%",
-                    background: "linear-gradient(135deg, #FAF6EE 0%, #FFFFFF 100%)",
-                    border: "1.5px solid #B8925A",
+                    background: theme.colors.warmGradient,
+                    border: `1.5px solid ${theme.colors.secondary}`,
                     borderRadius: "14px",
                     padding: "14px 16px",
                     cursor: "pointer",
@@ -279,7 +277,7 @@ export function Prayers() {
                     alignItems: "center",
                     justifyContent: "space-between",
                     gap: "12px",
-                    boxShadow: "0 4px 12px rgba(74, 50, 34, 0.08)",
+                    boxShadow: "0 4px 12px rgba(74, 50, 34, 0.12)",
                     textAlign: "left",
                 }}
             >
@@ -288,7 +286,7 @@ export function Prayers() {
                         width: 42,
                         height: 42,
                         borderRadius: "12px",
-                        background: "#4A3222",
+                        background: theme.colors.primaryFill,
                         color: "#E6C786",
                         display: "flex",
                         alignItems: "center",
@@ -298,15 +296,15 @@ export function Prayers() {
                         <BookOpen size={20} />
                     </div>
                     <div>
-                        <div style={{ fontWeight: 800, fontSize: "0.95rem", color: "#23170F" }}>
+                        <div style={{ fontWeight: 800, fontSize: "0.95rem", color: theme.colors.textMain }}>
                             Liturgia Diária e Leituras
                         </div>
-                        <div style={{ fontSize: "0.75rem", color: "#5A4332" }}>
+                        <div style={{ fontSize: "0.75rem", color: theme.colors.textSecondary }}>
                             Toque para ler a 1ª Leitura, Salmo e Evangelho de hoje
                         </div>
                     </div>
                 </div>
-                <ChevronRight size={18} color="#8C6530" />
+                <ChevronRight size={18} color={theme.colors.secondary} />
             </button>
 
             {/* MODAL: LITURGIA DO DIA DENTRO DO APP */}
@@ -316,7 +314,7 @@ export function Prayers() {
                     style={{
                         position: "fixed",
                         inset: 0,
-                        backgroundColor: "rgba(0,0,0,0.6)",
+                        backgroundColor: "rgba(0,0,0,0.65)",
                         zIndex: 9999,
                         display: "flex",
                         alignItems: "center",
@@ -328,7 +326,7 @@ export function Prayers() {
                     <div
                         onClick={(e) => e.stopPropagation()}
                         style={{
-                            backgroundColor: "#FAF8F5",
+                            backgroundColor: theme.colors.background,
                             width: "100%",
                             maxWidth: "500px",
                             maxHeight: "85vh",
@@ -337,7 +335,7 @@ export function Prayers() {
                             display: "flex",
                             flexDirection: "column",
                             border: `1px solid ${theme.colors.border}`,
-                            boxShadow: "0 20px 50px rgba(0,0,0,0.3)",
+                            boxShadow: "0 20px 50px rgba(0,0,0,0.35)",
                         }}
                     >
                         {/* Header do modal */}
@@ -376,7 +374,7 @@ export function Prayers() {
 
                         {/* Navegador de data */}
                         <div style={{
-                            background: "#fff",
+                            background: theme.colors.surface,
                             padding: "10px 14px",
                             borderBottom: `1px solid ${theme.colors.borderLight}`,
                             display: "flex",
@@ -387,14 +385,14 @@ export function Prayers() {
                             <button
                                 type="button"
                                 onClick={() => changeDay(-1)}
-                                style={{ border: `1px solid ${theme.colors.border}`, background: "#FAF8F5", borderRadius: "8px", padding: "6px 10px", cursor: "pointer", display: "flex", alignItems: "center" }}
+                                style={{ border: `1px solid ${theme.colors.border}`, background: theme.colors.surfaceSubtle, borderRadius: "8px", padding: "6px 10px", cursor: "pointer", display: "flex", alignItems: "center" }}
                             >
                                 <ChevronLeft size={16} color={theme.colors.primary} />
                             </button>
                             <button
                                 type="button"
                                 onClick={resetToday}
-                                style={{ background: "transparent", border: "none", cursor: "pointer", fontWeight: 800, fontSize: "0.86rem", color: "#23170F", textTransform: "capitalize" }}
+                                style={{ background: "transparent", border: "none", cursor: "pointer", fontWeight: 800, fontSize: "0.86rem", color: theme.colors.textMain, textTransform: "capitalize" }}
                                 title="Voltar para hoje"
                             >
                                 {liturgyDate.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "long", year: "numeric" })}
@@ -402,7 +400,7 @@ export function Prayers() {
                             <button
                                 type="button"
                                 onClick={() => changeDay(1)}
-                                style={{ border: `1px solid ${theme.colors.border}`, background: "#FAF8F5", borderRadius: "8px", padding: "6px 10px", cursor: "pointer", display: "flex", alignItems: "center" }}
+                                style={{ border: `1px solid ${theme.colors.border}`, background: theme.colors.surfaceSubtle, borderRadius: "8px", padding: "6px 10px", cursor: "pointer", display: "flex", alignItems: "center" }}
                             >
                                 <ChevronRight size={16} color={theme.colors.primary} />
                             </button>
@@ -416,8 +414,8 @@ export function Prayers() {
                                     <p style={{ margin: 0, fontSize: "0.85rem" }}>Buscando leituras...</p>
                                 </div>
                             ) : liturgyError || !liturgyData ? (
-                                <div style={{ textAlign: "center", padding: "28px 14px", background: "#fff", borderRadius: "12px", border: `1px solid ${theme.colors.border}` }}>
-                                    <p style={{ margin: "0 0 12px", color: "#5A4332", fontSize: "0.88rem" }}>
+                                <div style={{ textAlign: "center", padding: "28px 14px", background: theme.colors.surface, borderRadius: "12px", border: `1px solid ${theme.colors.border}` }}>
+                                    <p style={{ margin: "0 0 12px", color: theme.colors.textSecondary, fontSize: "0.88rem" }}>
                                         Não foi possível carregar as leituras agora.
                                     </p>
                                     <a
@@ -432,9 +430,9 @@ export function Prayers() {
                             ) : (
                                 <>
                                     {(liturgyData.liturgia || liturgyData.cor) && (
-                                        <div style={{ background: "#fff", borderRadius: "12px", padding: "12px 14px", border: `1px solid ${theme.colors.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+                                        <div style={{ background: theme.colors.surface, borderRadius: "12px", padding: "12px 14px", border: `1px solid ${theme.colors.borderLight}`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
                                             {liturgyData.liturgia && (
-                                                <div style={{ fontWeight: 800, fontSize: "0.86rem", color: "#23170F", flex: 1 }}>
+                                                <div style={{ fontWeight: 800, fontSize: "0.86rem", color: theme.colors.textMain, flex: 1 }}>
                                                     {liturgyData.liturgia}
                                                 </div>
                                             )}
@@ -447,11 +445,11 @@ export function Prayers() {
                                     )}
 
                                     {liturgyData.sections.map((sec, idx) => (
-                                        <div key={idx} style={{ background: "#fff", borderRadius: "12px", padding: "14px", border: `1px solid ${theme.colors.borderLight}` }}>
-                                            <div style={{ fontWeight: 800, fontSize: "0.85rem", color: theme.colors.primary, marginBottom: "8px", borderBottom: "1px solid #F0EDE6", paddingBottom: "6px" }}>
+                                        <div key={idx} style={{ background: theme.colors.surface, borderRadius: "12px", padding: "14px", border: `1px solid ${theme.colors.borderLight}` }}>
+                                            <div style={{ fontWeight: 800, fontSize: "0.85rem", color: theme.colors.primary, marginBottom: "8px", borderBottom: `1px solid ${theme.colors.borderLight}`, paddingBottom: "6px" }}>
                                                 {sec.title}
                                             </div>
-                                            <div style={{ fontSize: "0.88rem", lineHeight: 1.65, color: "#2D241E", whiteSpace: "pre-line" }}>
+                                            <div style={{ fontSize: "0.9rem", lineHeight: 1.72, color: theme.colors.textMain, whiteSpace: "pre-line" }}>
                                                 {sec.content}
                                             </div>
                                         </div>
@@ -462,7 +460,7 @@ export function Prayers() {
                                             href="https://liturgiadiaria.cnbb.org.br/"
                                             target="_blank"
                                             rel="noopener noreferrer"
-                                            style={{ fontSize: "0.75rem", color: "#8C6530", fontWeight: 700, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "4px" }}
+                                            style={{ fontSize: "0.75rem", color: theme.colors.primary, fontWeight: 700, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: "4px" }}
                                         >
                                             <ExternalLink size={12} /> Conferir no site oficial da CNBB
                                         </a>
@@ -481,12 +479,12 @@ export function Prayers() {
                     <div
                         key={prayer.id}
                         style={{
-                            background: "white",
+                            background: theme.colors.surface,
                             borderRadius: "14px",
-                            border: `1px solid ${isOpen ? prayer.color + "55" : theme.colors.border}`,
+                            border: `1px solid ${isOpen ? theme.colors.secondary : theme.colors.border}`,
                             overflow: "hidden",
                             transition: "border-color 0.2s",
-                            boxShadow: isOpen ? `0 4px 16px ${prayer.color}22` : theme.colors.shadowBase,
+                            boxShadow: isOpen ? `0 4px 16px ${theme.colors.shadowBase}` : `0 2px 8px ${theme.colors.shadowBase}`,
                         }}
                     >
                         {/* Cabeçalho do acordeão */}
@@ -494,7 +492,7 @@ export function Prayers() {
                             onClick={() => toggle(prayer.id)}
                             style={{
                                 width: "100%",
-                                background: isOpen ? `linear-gradient(135deg, ${prayer.color}11, ${prayer.color}08)` : "white",
+                                background: isOpen ? theme.colors.surfaceSubtle : theme.colors.surface,
                                 border: "none",
                                 padding: "16px 18px",
                                 cursor: "pointer",
@@ -507,17 +505,17 @@ export function Prayers() {
                         >
                             <div style={{
                                 width: 42, height: 42, borderRadius: "12px",
-                                background: `${prayer.color}18`,
+                                background: theme.colors.surfaceMuted,
                                 display: "flex", alignItems: "center", justifyContent: "center",
                                 fontSize: "1.3rem", flexShrink: 0,
                             }}>
                                 {prayer.icon}
                             </div>
                             <div style={{ flex: 1 }}>
-                                <p style={{ margin: "0 0 2px", fontWeight: "bold", fontSize: "0.95rem", color: "#1a1a2e" }}>{prayer.title}</p>
+                                <p style={{ margin: "0 0 2px", fontWeight: "bold", fontSize: "0.95rem", color: theme.colors.textMain }}>{prayer.title}</p>
                                 <p style={{ margin: 0, fontSize: "0.75rem", color: theme.colors.textSecondary }}>{prayer.subtitle}</p>
                             </div>
-                            <div style={{ color: prayer.color, flexShrink: 0 }}>
+                            <div style={{ color: theme.colors.primary, flexShrink: 0 }}>
                                 {isOpen ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
                             </div>
                         </button>
@@ -526,7 +524,7 @@ export function Prayers() {
                         {isOpen && (
                             <div style={{
                                 padding: "0 18px 20px 74px",
-                                borderTop: `1px solid ${prayer.color}22`,
+                                borderTop: `1px solid ${theme.colors.borderLight}`,
                             }}>
                                 <pre style={{
                                     margin: 0,
@@ -535,7 +533,7 @@ export function Prayers() {
                                     whiteSpace: "pre-wrap",
                                     fontSize: "0.95rem",
                                     lineHeight: "1.8",
-                                    color: "#2d2d2d",
+                                    color: theme.colors.textMain,
                                     fontStyle: "italic",
                                 }}>
                                     {prayer.text}

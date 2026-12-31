@@ -229,8 +229,8 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
           </button>
         </div>
 
-        <div ref={rankingRef} style={{ background: "#fff", display: "flex", flexDirection: "column", borderRadius: "20px", overflow: "hidden" }}>
-          {/* HEADER ROSA */}
+        <div ref={rankingRef} style={{ background: theme.colors.surface, display: "flex", flexDirection: "column", borderRadius: "20px", overflow: "hidden" }}>
+          {/* HEADER CARMELITA */}
           <div
             style={{
               background: theme.colors.primaryGradient,
@@ -285,12 +285,12 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
               style={{
                 padding: "8px 15px",
                 borderRadius: "20px",
-                border: "none",
+                border: `1px solid ${theme.colors.border}`,
                 fontSize: "0.9rem",
                 fontWeight: "bold",
                 color: theme.colors.primary,
-                backgroundColor: "white",
-                boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
+                backgroundColor: theme.colors.surfaceSubtle,
+                boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
                 flex: 1,
                 cursor: "pointer",
                 outline: "none",
@@ -306,27 +306,28 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
               value={selectedYear}
               onChange={(e) => setSelectedYear(Number(e.target.value))}
               style={{
-                padding: "8px 15px",
+                padding: "8px 12px",
                 borderRadius: "20px",
-                border: "none",
+                border: `1px solid ${theme.colors.border}`,
                 fontSize: "0.9rem",
                 fontWeight: "bold",
                 color: theme.colors.primary,
-                backgroundColor: "white",
-                boxShadow: "0 4px 12px rgba(0,0,0,0.1)",
-                width: "80px",
+                backgroundColor: theme.colors.surfaceSubtle,
+                boxShadow: "0 4px 12px rgba(0,0,0,0.12)",
+                width: "92px",
                 cursor: "pointer",
                 outline: "none",
               }}
             >
               <option value={2025}>2025</option>
               <option value={2026}>2026</option>
+              <option value={2027}>2027</option>
             </select>
           </div>
 
           {!isSharing && (currentUserId || ranking.length > 0) && (
             <div style={{ padding: "0 20px 10px 20px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-              <span style={{ fontSize: "0.72rem", color: "#8C7360", fontWeight: 600 }}>
+              <span style={{ fontSize: "0.72rem", color: theme.colors.textLight, fontWeight: 600 }}>
                 {currentUserId ? "Toque no seu nome para ver seu extrato de pontos" : "Toque em um nome para ver o extrato de pontos"}
               </span>
               {currentUserId && (
@@ -351,7 +352,7 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                     padding: "5px 10px",
                     borderRadius: "10px",
                     border: `1px solid ${theme.colors.border}`,
-                    background: "#FAF8F5",
+                    background: theme.colors.surfaceSubtle,
                     color: theme.colors.primary,
                     fontSize: "0.73rem",
                     fontWeight: 800,
@@ -368,7 +369,7 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
           {/* CONTEÚDO LISTA */}
           <div ref={listRef} style={{ padding: "0 20px 20px 20px", overflowY: "auto", maxHeight: "50vh" }}>
             {ranking.length === 0 ? (
-              <div style={{ textAlign: "center", padding: "40px 20px", color: "#aaa" }}>
+              <div style={{ textAlign: "center", padding: "40px 20px", color: theme.colors.textMuted }}>
                 <Calendar
                   size={48}
                   strokeWidth={1}
@@ -385,24 +386,30 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                     justifyContent: "space-between",
                     padding: "12px 15px",
                     borderRadius: "16px",
-                    backgroundColor: "#fff",
-                    boxShadow: "0 2px 6px rgba(0,0,0,0.04)",
-                    border: "1px solid #f0f0f0",
+                    backgroundColor: theme.colors.surfaceSubtle,
+                    boxShadow: "0 2px 6px rgba(0,0,0,0.06)",
+                    border: `1px solid ${theme.colors.borderLight}`,
                   };
 
                   let rankBadge;
                   let scoreColor = theme.colors.primary;
+                  let scorePillBg = theme.colors.surfaceMuted;
 
                   if (index === 0) {
-                    cardStyle = { ...cardStyle, background: "#fff9c4", border: "1px solid #fbc02d" };
-                    scoreColor = "#f57f17";
-                    rankBadge = <Trophy size={20} color="#fbc02d" fill="#fbc02d" />;
+                    cardStyle = {
+                      ...cardStyle,
+                      background: theme.colors.rankGoldBg,
+                      border: `1.5px solid ${theme.colors.rankGoldBorder}`,
+                    };
+                    scoreColor = theme.colors.rankGoldText;
+                    scorePillBg = theme.colors.rankGoldPillBg;
+                    rankBadge = <Trophy size={20} color="#EAB308" fill="#EAB308" />;
                   } else if (index === 1) {
                     rankBadge = <Medal size={20} color="#9e9e9e" fill="#e0e0e0" />;
                   } else if (index === 2) {
-                    rankBadge = <Medal size={20} color="#8d6e63" fill="#d7ccc8" />;
+                    rankBadge = <Medal size={20} color="#B8925A" fill="#D7CCC8" />;
                   } else {
-                    rankBadge = <span style={{ fontWeight: "bold", color: "#bbb", width: "20px", textAlign: "center", fontSize: "0.8rem" }}>{index + 1}º</span>;
+                    rankBadge = <span style={{ fontWeight: "bold", color: theme.colors.textMuted, width: "20px", textAlign: "center", fontSize: "0.8rem" }}>{index + 1}º</span>;
                   }
 
                   const isCurrentUser = Boolean(currentUserId && serva.id === currentUserId);
@@ -417,7 +424,7 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                         ...cardStyle,
                         cursor: canViewExtract ? "pointer" : "default",
                         ...(isCurrentUser && !isSharing
-                          ? { borderColor: "#B8925A", boxShadow: "0 2px 10px rgba(184, 146, 90, 0.22)" }
+                          ? { borderColor: theme.colors.secondary, boxShadow: "0 2px 10px rgba(184, 146, 90, 0.22)" }
                           : {}),
                       }}
                     >
@@ -428,7 +435,7 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                             <span
                               style={{
                                 fontWeight: "700",
-                                color: "#333",
+                                color: theme.colors.textMain,
                                 fontSize: "0.9rem",
                                 textDecoration: canViewExtract && !isSharing ? "underline" : "none",
                                 textDecorationColor: "rgba(184, 146, 90, 0.45)",
@@ -438,22 +445,22 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                               {formatServoName(serva.name, serva.id)}
                             </span>
                             {isCurrentUser && !isSharing && (
-                              <span style={{ background: "#FEF3C7", color: "#92400E", border: "1px solid #FDE68A", padding: "1px 6px", borderRadius: "6px", fontSize: "0.65rem", fontWeight: 800 }}>
+                              <span style={{ background: theme.colors.warningLight, color: theme.colors.warningDark, border: `1px solid ${theme.colors.warningBorder}`, padding: "1px 6px", borderRadius: "6px", fontSize: "0.65rem", fontWeight: 800 }}>
                                 Você
                               </span>
                             )}
                           </div>
-                          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginTop: "2px", fontSize: "0.69rem", fontWeight: 700, color: "#785A3C" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap", marginTop: "2px", fontSize: "0.69rem", fontWeight: 700, color: theme.colors.textSecondary }}>
                             <span>⛪ Presenças: {serva.massScore ?? (serva.score - (serva.quizPoints || 0))} pts</span>
                             {Boolean(serva.quizPoints && serva.quizPoints > 0) && (
-                              <span style={{ color: "#6B21A8", fontWeight: 800 }}>
+                              <span style={{ color: theme.colors.purpleAccent, fontWeight: 800 }}>
                                 • 🎓 Quiz: +{serva.quizPoints} pts
                               </span>
                             )}
                           </div>
                         </div>
                       </div>
-                      <div style={{ background: scoreColor + "15", color: scoreColor, padding: "3px 10px", borderRadius: "12px", fontWeight: "800", fontSize: "0.9rem" }}>
+                      <div style={{ background: scorePillBg, color: scoreColor, padding: "4px 10px", borderRadius: "12px", fontWeight: "800", fontSize: "0.9rem", whiteSpace: "nowrap", flexShrink: 0 }}>
                         {serva.score} <span style={{ fontSize: "0.6rem" }}>PTS</span>
                       </div>
                     </div>
@@ -462,7 +469,7 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
               </div>
             )}
 
-            <div style={{ marginTop: "20px", textAlign: "center", fontSize: "0.65rem", color: "#ccc", fontStyle: "italic" }}>
+            <div style={{ marginTop: "20px", textAlign: "center", fontSize: "0.65rem", color: theme.colors.textMuted, fontStyle: "italic" }}>
               Gerado por Servos do Altar • {new Date().toLocaleDateString()}
             </div>
           </div>
@@ -479,7 +486,7 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
             left: 0,
             right: 0,
             bottom: 0,
-            backgroundColor: "rgba(0,0,0,0.5)",
+            backgroundColor: "rgba(0,0,0,0.6)",
             display: "flex",
             justifyContent: "center",
             alignItems: "center",
@@ -490,12 +497,12 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-              backgroundColor: "#fff",
+              backgroundColor: theme.colors.surface,
               width: "100%",
               maxWidth: "390px",
               borderRadius: "18px",
               overflow: "hidden",
-              boxShadow: "0 20px 50px rgba(0,0,0,0.28)",
+              boxShadow: "0 20px 50px rgba(0,0,0,0.35)",
               border: `1px solid ${theme.colors.border}`,
               display: "flex",
               flexDirection: "column",
@@ -550,7 +557,7 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
               </button>
             </div>
 
-            <div style={{ padding: "14px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "10px", background: "#FAF8F5" }}>
+            <div style={{ padding: "14px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "10px", background: theme.colors.background }}>
               {/* RESUMO SEPARADO: PRESENÇAS vs QUIZ = TOTAL */}
               {(() => {
                 const quizPts = selectedServa.quizPoints || 0;
@@ -565,60 +572,60 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                   >
                     <div
                       style={{
-                        background: "#FFFFFF",
-                        border: "1px solid #E5DEC9",
+                        background: theme.colors.surface,
+                        border: `1px solid ${theme.colors.borderLight}`,
                         borderRadius: "10px",
                         padding: "8px 6px",
                         textAlign: "center",
                       }}
                     >
-                      <div style={{ fontSize: "0.64rem", fontWeight: 800, color: "#166534", textTransform: "uppercase" }}>
+                      <div style={{ fontSize: "0.64rem", fontWeight: 800, color: theme.colors.successDark, textTransform: "uppercase" }}>
                         ⛪ Presenças
                       </div>
-                      <div style={{ fontSize: "0.96rem", fontWeight: 900, color: "#166534", marginTop: "2px" }}>
+                      <div style={{ fontSize: "0.96rem", fontWeight: 900, color: theme.colors.successDark, marginTop: "2px" }}>
                         {massPts} pts
                       </div>
-                      <div style={{ fontSize: "0.63rem", color: "#785A3C", fontWeight: 600 }}>
+                      <div style={{ fontSize: "0.63rem", color: theme.colors.textSecondary, fontWeight: 600 }}>
                         {selectedServaScales.length} {selectedServaScales.length === 1 ? "missa" : "missas"}
                       </div>
                     </div>
 
                     <div
                       style={{
-                        background: "#FAF5FF",
-                        border: "1px solid #D8B4FE",
+                        background: theme.colors.purpleBg,
+                        border: `1px solid ${theme.colors.purpleBorder}`,
                         borderRadius: "10px",
                         padding: "8px 6px",
                         textAlign: "center",
                       }}
                     >
-                      <div style={{ fontSize: "0.64rem", fontWeight: 800, color: "#6B21A8", textTransform: "uppercase" }}>
+                      <div style={{ fontSize: "0.64rem", fontWeight: 800, color: theme.colors.purpleAccent, textTransform: "uppercase" }}>
                         🎓 Quizzes
                       </div>
-                      <div style={{ fontSize: "0.96rem", fontWeight: 900, color: "#6B21A8", marginTop: "2px" }}>
+                      <div style={{ fontSize: "0.96rem", fontWeight: 900, color: theme.colors.purpleAccent, marginTop: "2px" }}>
                         +{quizPts} pts
                       </div>
-                      <div style={{ fontSize: "0.63rem", color: "#6B21A8", fontWeight: 600 }}>
+                      <div style={{ fontSize: "0.63rem", color: theme.colors.purpleAccent, fontWeight: 600 }}>
                         {selectedServa.quizBonuses?.length || 0} {(selectedServa.quizBonuses?.length || 0) === 1 ? "quiz" : "quizzes"}
                       </div>
                     </div>
 
                     <div
                       style={{
-                        background: "#FEF3C7",
-                        border: "1px solid #FCD34D",
+                        background: theme.colors.warningLight,
+                        border: `1px solid ${theme.colors.warningBorder}`,
                         borderRadius: "10px",
                         padding: "8px 6px",
                         textAlign: "center",
                       }}
                     >
-                      <div style={{ fontSize: "0.64rem", fontWeight: 800, color: "#92400E", textTransform: "uppercase" }}>
+                      <div style={{ fontSize: "0.64rem", fontWeight: 800, color: theme.colors.warningDark, textTransform: "uppercase" }}>
                         🏆 Total
                       </div>
-                      <div style={{ fontSize: "0.96rem", fontWeight: 900, color: "#4A3222", marginTop: "2px" }}>
+                      <div style={{ fontSize: "0.96rem", fontWeight: 900, color: theme.colors.primary, marginTop: "2px" }}>
                         {selectedServa.score} pts
                       </div>
-                      <div style={{ fontSize: "0.63rem", color: "#92400E", fontWeight: 700 }}>
+                      <div style={{ fontSize: "0.63rem", color: theme.colors.warningDark, fontWeight: 700 }}>
                         Ranking
                       </div>
                     </div>
@@ -627,13 +634,13 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
               })()}
 
               {selectedServaScales.length === 0 && (!selectedServa.quizBonuses || selectedServa.quizBonuses.length === 0) ? (
-                <div style={{ textAlign: "center", padding: "24px 10px", color: "#888", fontSize: "0.85rem" }}>
+                <div style={{ textAlign: "center", padding: "24px 10px", color: theme.colors.textMuted, fontSize: "0.85rem" }}>
                   Nenhuma pontuação confirmada encontrada neste mês.
                 </div>
               ) : (
                 <>
                   {selectedServa.quizBonuses && selectedServa.quizBonuses.length > 0 && (
-                    <div style={{ fontSize: "0.7rem", fontWeight: 800, color: "#6B21A8", textTransform: "uppercase", letterSpacing: "0.04em", marginTop: "2px" }}>
+                    <div style={{ fontSize: "0.7rem", fontWeight: 800, color: theme.colors.purpleAccent, textTransform: "uppercase", letterSpacing: "0.04em", marginTop: "2px" }}>
                       🎓 Pontos de Quizzes ({selectedServa.quizPoints || 0} pts)
                     </div>
                   )}
@@ -650,8 +657,8 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                         <div
                           key={`quiz-${qb.quizId}`}
                           style={{
-                            background: "#FAF5FF",
-                            border: "1px solid #D8B4FE",
+                            background: theme.colors.purpleBg,
+                            border: `1px solid ${theme.colors.purpleBorder}`,
                             borderRadius: "12px",
                             padding: "10px 12px",
                             display: "flex",
@@ -661,19 +668,20 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                           }}
                         >
                           <div style={{ minWidth: 0, flex: 1 }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 800, fontSize: "0.82rem", color: "#581C87" }}>
-                              <GraduationCap size={14} color="#7E22CE" style={{ flexShrink: 0 }} />
+                            <div style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 800, fontSize: "0.82rem", color: theme.colors.purpleAccent }}>
+                              <GraduationCap size={14} color={theme.colors.purpleAccent} style={{ flexShrink: 0 }} />
                               <span>Quiz Acertado</span>
-                              <span style={{ fontWeight: 600, fontSize: "0.74rem", color: "#6B21A8" }}>• {qbDate}</span>
+                              <span style={{ fontWeight: 600, fontSize: "0.74rem", color: theme.colors.textSecondary }}>• {qbDate}</span>
                             </div>
-                            <div style={{ fontSize: "0.78rem", color: "#4C1D95", fontWeight: 600, marginTop: "2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                            <div style={{ fontSize: "0.78rem", color: theme.colors.textMain, fontWeight: 600, marginTop: "2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                               {qb.title}
                             </div>
                           </div>
                           <div
                             style={{
-                              background: "#F3E8FF",
-                              color: "#6B21A8",
+                              background: theme.colors.surfaceMuted,
+                              color: theme.colors.purpleAccent,
+                              border: `1px solid ${theme.colors.purpleBorder}`,
                               padding: "3px 8px",
                               borderRadius: "10px",
                               fontSize: "0.72rem",
@@ -687,7 +695,7 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                       );
                     })}
                   {selectedServaScales.length > 0 && (
-                    <div style={{ fontSize: "0.7rem", fontWeight: 800, color: "#166534", textTransform: "uppercase", letterSpacing: "0.04em", marginTop: "4px" }}>
+                    <div style={{ fontSize: "0.7rem", fontWeight: 800, color: theme.colors.successDark, textTransform: "uppercase", letterSpacing: "0.04em", marginTop: "4px" }}>
                       ⛪ Pontos de Presenças nas Missas ({selectedServa.massScore ?? Math.max(0, selectedServa.score - (selectedServa.quizPoints || 0))} pts)
                     </div>
                   )}
@@ -711,8 +719,8 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                       <div
                         key={mass.id}
                         style={{
-                          background: "#fff",
-                          border: "1px solid #E5DEC9",
+                          background: theme.colors.surface,
+                          border: `1px solid ${theme.colors.borderLight}`,
                           borderRadius: "12px",
                           padding: "10px 12px",
                           display: "flex",
@@ -722,20 +730,20 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                         }}
                       >
                         <div style={{ minWidth: 0, flex: 1 }}>
-                          <div style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 800, fontSize: "0.82rem", color: "#23170F" }}>
-                            <CheckCircle2 size={14} color="#16A34A" style={{ flexShrink: 0 }} />
+                          <div style={{ display: "flex", alignItems: "center", gap: "6px", fontWeight: 800, fontSize: "0.82rem", color: theme.colors.textMain }}>
+                            <CheckCircle2 size={14} color={theme.colors.success} style={{ flexShrink: 0 }} />
                             <span style={{ textTransform: "capitalize" }}>{brDate}</span>
                             <span>• {brTime}</span>
                           </div>
-                          <div style={{ fontSize: "0.78rem", color: "#5A4332", fontWeight: 600, marginTop: "2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          <div style={{ fontSize: "0.78rem", color: theme.colors.textSecondary, fontWeight: 600, marginTop: "2px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                             {mass.name || "Santa Missa"}
                           </div>
                           <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center", marginTop: "4px" }}>
-                            <span style={{ background: "#F7F5F0", color: theme.colors.primary, border: `1px solid ${theme.colors.border}`, padding: "1px 6px", borderRadius: "6px", fontSize: "0.68rem", fontWeight: 700 }}>
+                            <span style={{ background: theme.colors.surfaceSubtle, color: theme.colors.primary, border: `1px solid ${theme.colors.border}`, padding: "1px 6px", borderRadius: "6px", fontSize: "0.68rem", fontWeight: 700 }}>
                               {roleLabel}
                             </span>
                             {mass.local && (
-                              <span style={{ fontSize: "0.68rem", color: "#6B7280", display: "inline-flex", alignItems: "center", gap: "2px" }}>
+                              <span style={{ fontSize: "0.68rem", color: theme.colors.textLight, display: "inline-flex", alignItems: "center", gap: "2px" }}>
                                 <MapPin size={10} /> {mass.local}
                               </span>
                             )}
@@ -743,8 +751,8 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
                         </div>
                         <div
                           style={{
-                            background: "#DCFCE7",
-                            color: "#166534",
+                            background: theme.colors.successLight,
+                            color: theme.colors.successDark,
                             padding: "3px 8px",
                             borderRadius: "10px",
                             fontSize: "0.72rem",
