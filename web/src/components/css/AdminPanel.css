@@ -21,13 +21,21 @@
   align-items: center;
   margin-bottom: 14px;
   box-shadow: 0 6px 20px rgba(44, 26, 16, 0.22);
-  gap: 12px;
+  gap: 10px;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .header-brand {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.header-brand > div {
+  min-width: 0;
 }
 
 .header-brand-icon {
@@ -49,6 +57,9 @@
   color: #ffffff;
   font-family: 'Cinzel', Georgia, serif;
   letter-spacing: 0.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .header-brand span {
@@ -56,6 +67,16 @@
   color: rgba(253, 235, 210, 0.85);
   display: block;
   margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.admin-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .btn-logout-admin {
@@ -76,6 +97,49 @@
 .btn-logout-admin:hover {
   background: rgba(185, 28, 28, 0.85);
   border-color: rgba(185, 28, 28, 1);
+}
+
+@media (max-width: 520px) {
+  .admin-header {
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .header-brand {
+    gap: 8px;
+  }
+
+  .header-brand-icon {
+    width: 36px;
+    height: 36px;
+  }
+
+  .header-brand h1 {
+    font-size: 0.94rem;
+    letter-spacing: 0.2px;
+  }
+
+  .header-brand span {
+    font-size: 0.72rem;
+  }
+
+  .admin-header-actions {
+    gap: 6px;
+  }
+
+  .admin-header .theme-toggle {
+    padding: 2px;
+  }
+
+  .admin-header .theme-toggle-btn {
+    padding: 5px 6px;
+  }
+
+  .btn-logout-admin {
+    padding: 7px 9px;
+    font-size: 0.72rem;
+    gap: 4px;
+  }
 }
 
 /* ─── 2. GRADE DE FERRAMENTAS RÁPIDAS (3x2 no celular, 6 colunas no desktop) ─ */

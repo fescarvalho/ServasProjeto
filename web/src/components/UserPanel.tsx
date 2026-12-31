@@ -1899,7 +1899,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
 
       {/* HEADER HERO */}
       <div className="header-hero no-print" style={{ position: "relative", width: "100%", boxSizing: "border-box", paddingBottom: "34px" }}>
-        <div style={{ position: "absolute", top: "12px", right: "12px", zIndex: 5 }}>
+        <div style={{ position: "absolute", top: "calc(34px + env(safe-area-inset-top, 0px))", right: "14px", zIndex: 5 }}>
           <ThemeToggle variant="hero" showLabels={!isMobile} />
         </div>
         <div className="header-icon-wrapper">
