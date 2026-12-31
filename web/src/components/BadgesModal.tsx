@@ -272,7 +272,7 @@ export function BadgesModal({ masses, userId, userName, onClose }: BadgesModalPr
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
-          background: "#FAF8F5",
+          background: theme.colors.background,
           width: "100%",
           maxWidth: "460px",
           maxHeight: "88vh",
@@ -346,26 +346,26 @@ export function BadgesModal({ masses, userId, userName, onClose }: BadgesModalPr
           {/* CARD DE NÍVEL ATUAL */}
           <div
             style={{
-              background: "linear-gradient(135deg, #FFFBF0 0%, #FDF2D6 100%)",
-              border: "1.5px solid #E6C77E",
+              background: theme.colors.warmGradient,
+              border: `1.5px solid ${theme.colors.borderDark}`,
               borderRadius: "16px",
               padding: "16px",
               textAlign: "center",
             }}
           >
             <div style={{ fontSize: "2rem", lineHeight: 1, marginBottom: "6px" }}>{journey.levelEmoji}</div>
-            <div style={{ fontSize: "0.7rem", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.08em", color: "#8C6530" }}>
+            <div style={{ fontSize: "0.7rem", fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.08em", color: theme.colors.secondary }}>
               Nível Atual no Altar
             </div>
-            <div style={{ fontSize: "1.18rem", fontWeight: 900, color: "#4A3222", marginTop: "2px" }}>
+            <div style={{ fontSize: "1.18rem", fontWeight: 900, color: theme.colors.primary, marginTop: "2px" }}>
               {journey.levelTitle}
             </div>
-            <div style={{ fontSize: "0.78rem", color: "#785A3C", marginTop: "4px", marginBottom: "10px", lineHeight: 1.45 }}>
+            <div style={{ fontSize: "0.78rem", color: theme.colors.textSecondary, marginTop: "4px", marginBottom: "10px", lineHeight: 1.45 }}>
               <div>
-                Função mais servida: <strong>{journey.favoriteRoleLabel}</strong>
+                Função mais servida: <strong style={{ color: theme.colors.textMain }}>{journey.favoriteRoleLabel}</strong>
               </div>
               <div style={{ marginTop: "3px", fontSize: "0.75rem" }}>
-                Total: <strong>{journey.totalScore + myQuizPoints} pts</strong>{" "}
+                Total: <strong style={{ color: theme.colors.textMain }}>{journey.totalScore + myQuizPoints} pts</strong>{" "}
                 <span>
                   (⛪ {journey.totalScore} presenças
                   {myQuizPoints > 0 ? ` + 🎓 ${myQuizPoints} quiz` : ""})
@@ -375,7 +375,7 @@ export function BadgesModal({ masses, userId, userName, onClose }: BadgesModalPr
 
             <div
               style={{
-                background: "rgba(74, 50, 34, 0.1)",
+                background: theme.colors.progressTrack,
                 height: "10px",
                 borderRadius: "999px",
                 overflow: "hidden",
@@ -385,14 +385,14 @@ export function BadgesModal({ masses, userId, userName, onClose }: BadgesModalPr
               <div
                 style={{
                   width: `${journey.levelProgress}%`,
-                  background: "linear-gradient(90deg, #B8925A 0%, #4A3222 100%)",
+                  background: "linear-gradient(90deg, #B8925A 0%, #E4C48A 100%)",
                   height: "100%",
                   borderRadius: "999px",
                   transition: "width 0.5s ease",
                 }}
               />
             </div>
-            <div style={{ fontSize: "0.74rem", color: "#785A3C", fontWeight: 700 }}>
+            <div style={{ fontSize: "0.74rem", color: theme.colors.textSecondary, fontWeight: 700 }}>
               {journey.totalPresences} / {journey.nextGoal} missas servidas para o próximo nível
             </div>
           </div>
@@ -401,44 +401,44 @@ export function BadgesModal({ masses, userId, userName, onClose }: BadgesModalPr
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "8px" }}>
             <div
               style={{
-                background: "#FFFFFF",
-                border: "1px solid #E5DEC9",
+                background: theme.colors.surface,
+                border: `1px solid ${theme.colors.borderLight}`,
                 borderRadius: "12px",
                 padding: "10px 6px",
                 textAlign: "center",
               }}
             >
-              <Shield size={16} color="#4A3222" style={{ marginBottom: "2px" }} />
-              <div style={{ fontSize: "1.1rem", fontWeight: 900, color: "#4A3222" }}>{journey.totalPresences}</div>
-              <div style={{ fontSize: "0.68rem", color: "#785A3C", fontWeight: 700 }}>Missas</div>
+              <Shield size={16} color={theme.colors.primary} style={{ marginBottom: "2px" }} />
+              <div style={{ fontSize: "1.1rem", fontWeight: 900, color: theme.colors.primary }}>{journey.totalPresences}</div>
+              <div style={{ fontSize: "0.68rem", color: theme.colors.textSecondary, fontWeight: 700 }}>Missas</div>
             </div>
 
             <div
               style={{
-                background: "#FFFFFF",
-                border: "1px solid #E5DEC9",
+                background: theme.colors.surface,
+                border: `1px solid ${theme.colors.borderLight}`,
                 borderRadius: "12px",
                 padding: "10px 6px",
                 textAlign: "center",
               }}
             >
-              <Award size={16} color="#166534" style={{ marginBottom: "2px" }} />
-              <div style={{ fontSize: "1.1rem", fontWeight: 900, color: "#166534" }}>{journey.attendancePct}%</div>
-              <div style={{ fontSize: "0.68rem", color: "#785A3C", fontWeight: 700 }}>Presença</div>
+              <Award size={16} color={theme.colors.successDark} style={{ marginBottom: "2px" }} />
+              <div style={{ fontSize: "1.1rem", fontWeight: 900, color: theme.colors.successDark }}>{journey.attendancePct}%</div>
+              <div style={{ fontSize: "0.68rem", color: theme.colors.textSecondary, fontWeight: 700 }}>Presença</div>
             </div>
 
             <div
               style={{
-                background: "#FFFFFF",
-                border: "1px solid #E5DEC9",
+                background: theme.colors.surface,
+                border: `1px solid ${theme.colors.borderLight}`,
                 borderRadius: "12px",
                 padding: "10px 6px",
                 textAlign: "center",
               }}
             >
-              <Flame size={16} color="#D97706" style={{ marginBottom: "2px" }} />
-              <div style={{ fontSize: "1.1rem", fontWeight: 900, color: "#B45309" }}>{journey.currentStreak}</div>
-              <div style={{ fontSize: "0.68rem", color: "#785A3C", fontWeight: 700 }}>Seguidas</div>
+              <Flame size={16} color={theme.colors.warning} style={{ marginBottom: "2px" }} />
+              <div style={{ fontSize: "1.1rem", fontWeight: 900, color: theme.colors.warningDark }}>{journey.currentStreak}</div>
+              <div style={{ fontSize: "0.68rem", color: theme.colors.textSecondary, fontWeight: 700 }}>Seguidas</div>
             </div>
           </div>
 
@@ -450,14 +450,14 @@ export function BadgesModal({ masses, userId, userName, onClose }: BadgesModalPr
                 fontWeight: 800,
                 textTransform: "uppercase",
                 letterSpacing: "0.06em",
-                color: "#785A3C",
+                color: theme.colors.textSecondary,
                 marginBottom: "8px",
                 display: "flex",
                 alignItems: "center",
                 gap: "5px",
               }}
             >
-              <Crown size={14} color="#B45309" />
+              <Crown size={14} color={theme.colors.secondary} />
               <span>Álbum de Medalhas Litúrgicas</span>
             </div>
 
@@ -467,16 +467,16 @@ export function BadgesModal({ masses, userId, userName, onClose }: BadgesModalPr
                   key={ach.id}
                   style={{
                     background: ach.unlocked
-                      ? "linear-gradient(145deg, #FFFFFF 0%, #FFFBEB 100%)"
-                      : "#F3F1EC",
-                    border: ach.unlocked ? "1.5px solid #D4A44C" : "1px dashed #D6CFC2",
+                      ? theme.colors.warmGradient
+                      : theme.colors.surfaceSubtle,
+                    border: ach.unlocked ? `1.5px solid ${theme.colors.secondary}` : `1px dashed ${theme.colors.border}`,
                     borderRadius: "12px",
                     padding: "11px 10px",
                     display: "flex",
                     flexDirection: "column",
                     justifyContent: "space-between",
                     gap: "6px",
-                    opacity: ach.unlocked ? 1 : 0.72,
+                    opacity: ach.unlocked ? 1 : 0.85,
                     boxShadow: ach.unlocked ? "0 3px 10px rgba(184, 146, 90, 0.14)" : "none",
                   }}
                 >
@@ -484,7 +484,7 @@ export function BadgesModal({ masses, userId, userName, onClose }: BadgesModalPr
                     <span
                       style={{
                         fontSize: "1.35rem",
-                        filter: ach.unlocked ? "none" : "grayscale(1)",
+                        filter: ach.unlocked ? "none" : "grayscale(0.85)",
                       }}
                     >
                       {ach.emoji}
@@ -494,8 +494,8 @@ export function BadgesModal({ masses, userId, userName, onClose }: BadgesModalPr
                         style={{
                           fontSize: "0.64rem",
                           fontWeight: 800,
-                          color: "#166534",
-                          background: "#DCFCE7",
+                          color: theme.colors.successDark,
+                          background: theme.colors.successLight,
                           padding: "2px 6px",
                           borderRadius: "999px",
                           display: "inline-flex",
@@ -510,8 +510,8 @@ export function BadgesModal({ masses, userId, userName, onClose }: BadgesModalPr
                         style={{
                           fontSize: "0.65rem",
                           fontWeight: 800,
-                          color: "#78716C",
-                          background: "#E7E5E4",
+                          color: theme.colors.textLight,
+                          background: theme.colors.surfaceMuted,
                           padding: "2px 6px",
                           borderRadius: "999px",
                           display: "inline-flex",
@@ -525,10 +525,10 @@ export function BadgesModal({ masses, userId, userName, onClose }: BadgesModalPr
                   </div>
 
                   <div>
-                    <div style={{ fontSize: "0.82rem", fontWeight: 800, color: ach.unlocked ? "#4A3222" : "#57534E", lineHeight: 1.2 }}>
+                    <div style={{ fontSize: "0.82rem", fontWeight: 800, color: ach.unlocked ? theme.colors.primary : theme.colors.textSecondary, lineHeight: 1.2 }}>
                       {ach.title}
                     </div>
-                    <div style={{ fontSize: "0.7rem", color: "#78716C", lineHeight: 1.3, marginTop: "3px" }}>
+                    <div style={{ fontSize: "0.7rem", color: theme.colors.textLight, lineHeight: 1.3, marginTop: "3px" }}>
                       {ach.description}
                     </div>
                   </div>

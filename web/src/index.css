@@ -62,6 +62,13 @@
   --color-info: #1D4ED8;
   --color-info-light: #DBEAFE;
   --color-info-dark: #1E3A8A;
+  --color-purple-accent: #6B21A8;
+  --color-purple-bg: #F3E8FF;
+  --color-purple-border: #D8B4FE;
+  --color-rank-gold-bg: #FFF9C4;
+  --color-rank-gold-border: #FBC02D;
+  --color-rank-gold-text: #B45309;
+  --color-rank-gold-pill-bg: rgba(245, 127, 23, 0.14);
 
   /* Bordas & Trilhas */
   --color-border-light: #E5DEC9;
@@ -95,40 +102,40 @@
 /* ===== PALETA CARMELITA NOTURNA (Modo Escuro Nativo) ===== */
 @media screen and (prefers-color-scheme: dark) {
   :root {
-    /* Cor Primária para textos/ícones/títulos: Dourado litúrgico suave (alto contraste em fundo café escuro) */
-    --color-primary: #E0BE86;
+    /* Cor Primária para textos/ícones/títulos: Dourado litúrgico luminoso e elegante */
+    --color-primary: #E4C48A;
     /* Preenchimento primário para botões/abas com texto branco */
-    --color-primary-fill: #64412B;
+    --color-primary-fill: #68432C;
     --color-primary-dark: #2C1A10;
-    --color-primary-light: #C7A068;
-    --color-primary-gradient: linear-gradient(135deg, #24160E 0%, #3F291C 55%, #593A27 100%);
+    --color-primary-light: #CCA66E;
+    --color-primary-gradient: linear-gradient(135deg, #22160F 0%, #3D281B 55%, #563826 100%);
 
     /* Cor Secundária */
     --color-secondary: #D4AF6A;
-    --color-secondary-dark: #2A1B12;
-    --color-secondary-gradient: linear-gradient(135deg, #352218 0%, #5C3B26 100%);
+    --color-secondary-dark: #291B13;
+    --color-secondary-gradient: linear-gradient(135deg, #332218 0%, #5A3A26 100%);
 
     /* Cabeçalhos de cards de escala (quentes e sóbrios, sem inversão avermelhada) */
-    --color-day-header-bg: linear-gradient(135deg, #2A1B13 0%, #462E1F 100%);
+    --color-day-header-bg: linear-gradient(135deg, #291B13 0%, #442D1E 100%);
     --color-solemnity-header-bg: linear-gradient(135deg, #734011 0%, #A86419 100%);
     --color-solemnity-border: #B57A2A;
 
-    /* Fundos & Superfícies: Café espresso profundo e aconchegante */
-    --color-background: #120E0B;
-    --color-background-light: #19130F;
-    --color-surface: #201813;
-    --color-surface-subtle: #281F19;
-    --color-surface-muted: #31251E;
-    --color-surface-warm: #251C16;
-    --color-surface-enrolled: linear-gradient(180deg, #271E17 0%, #201813 100%);
-    --color-surface-bar: rgba(24, 18, 14, 0.96);
+    /* Fundos & Superfícies: Hierarquia limpa de café espresso para separação visual nítida */
+    --color-background: #110E0C;
+    --color-background-light: #171310;
+    --color-surface: #1D1714;
+    --color-surface-subtle: #261E1A;
+    --color-surface-muted: #2F2520;
+    --color-surface-warm: #241C17;
+    --color-surface-enrolled: linear-gradient(180deg, #261E18 0%, #1D1714 100%);
+    --color-surface-bar: rgba(23, 18, 15, 0.96);
     --color-white: #ffffff;
 
-    /* Textos: Marfim quente para leitura confortável */
-    --color-text-main: #F4EDE4;
-    --color-text-secondary: #CBBBA8;
-    --color-text-light: #A59380;
-    --color-text-muted: #8E7D6C;
+    /* Textos: Marfim quente com contraste nítido para leitura longa */
+    --color-text-main: #F5EFE8;
+    --color-text-secondary: #C9B9A7;
+    --color-text-light: #A89785;
+    --color-text-muted: #8E7E6E;
 
     /* Status calibrados para modo escuro */
     --color-success: #4ADE80;
@@ -144,10 +151,10 @@
     --color-rural-light: #331F12;
     --color-rural-dark: #FDBA74;
     --color-rural-border: #7C431D;
-    --color-urgent-bg: linear-gradient(135deg, #2C1B12 0%, #291618 100%);
+    --color-urgent-bg: linear-gradient(135deg, #2B1B13 0%, #271517 100%);
     --color-urgent-border: #7C431D;
     --color-urgent-item-border: #4D311F;
-    --color-warm-gradient: linear-gradient(135deg, #2A2016 0%, #211812 100%);
+    --color-warm-gradient: linear-gradient(135deg, #2A2016 0%, #201812 100%);
     --color-danger-gradient: linear-gradient(135deg, #2F1518 0%, #261215 100%);
     --color-danger: #F87171;
     --color-danger-light: #34171A;
@@ -155,12 +162,19 @@
     --color-info: #60A5FA;
     --color-info-light: #17253D;
     --color-info-dark: #93C5FD;
+    --color-purple-accent: #C4B5FD;
+    --color-purple-bg: #251A36;
+    --color-purple-border: #4C3370;
+    --color-rank-gold-bg: linear-gradient(135deg, #332714 0%, #241C11 100%);
+    --color-rank-gold-border: #C89B3C;
+    --color-rank-gold-text: #FDE68A;
+    --color-rank-gold-pill-bg: rgba(253, 230, 138, 0.14);
 
-    /* Bordas & Trilhas */
-    --color-border-light: #33271F;
-    --color-border: #46362B;
+    /* Bordas & Trilhas sutis e organizadas */
+    --color-border-light: #302620;
+    --color-border: #40332A;
     --color-border-dark: #8F6F40;
-    --color-progress-track: #352921;
+    --color-progress-track: #352A22;
 
     /* Sombras */
     --shadow-color-base: rgba(0, 0, 0, 0.42);
@@ -311,6 +325,8 @@ button:active {
   [style*="background-color: rgb(250, 248, 245)"],
   [style*="background: rgb(247, 245, 240)"],
   [style*="background-color: rgb(247, 245, 240)"],
+  [style*="background: rgb(253, 248, 245)"],
+  [style*="background-color: rgb(253, 248, 245)"],
   [style*="background: rgb(255, 253, 249)"],
   [style*="background-color: rgb(255, 253, 249)"],
   [style*="background: rgb(255, 253, 248)"],
@@ -318,7 +334,9 @@ button:active {
   [style*="background: rgb(249, 250, 251)"],
   [style*="background-color: rgb(249, 250, 251)"],
   [style*="background: rgb(248, 250, 252)"],
-  [style*="background-color: rgb(248, 250, 252)"] {
+  [style*="background-color: rgb(248, 250, 252)"],
+  [style*="background: rgb(243, 241, 236)"],
+  [style*="background-color: rgb(243, 241, 236)"] {
     background: var(--color-surface-subtle) !important;
   }
 
@@ -328,6 +346,14 @@ button:active {
   [style*="background-color: rgb(239, 236, 230)"],
   [style*="background: rgb(234, 227, 213)"],
   [style*="background-color: rgb(234, 227, 213)"],
+  [style*="background: rgb(231, 229, 228)"],
+  [style*="background-color: rgb(231, 229, 228)"],
+  [style*="background: rgb(229, 231, 235)"],
+  [style*="background-color: rgb(229, 231, 235)"],
+  [style*="background: rgb(224, 224, 224)"],
+  [style*="background-color: rgb(224, 224, 224)"],
+  [style*="background: rgb(240, 240, 240)"],
+  [style*="background-color: rgb(240, 240, 240)"],
   [style*="background: rgb(241, 245, 249)"],
   [style*="background-color: rgb(241, 245, 249)"],
   [style*="background: rgb(243, 244, 246)"],
@@ -335,12 +361,19 @@ button:active {
     background: var(--color-surface-muted) !important;
   }
 
-  /* Fundos de status claros (âmbar, verde, vermelho, azul, laranja) */
+  /* Fundos de status claros (âmbar, verde, vermelho, azul, roxo, laranja) */
   [style*="background: rgb(255, 251, 235)"],
   [style*="background-color: rgb(255, 251, 235)"],
   [style*="background: rgb(254, 243, 199)"],
-  [style*="background-color: rgb(254, 243, 199)"] {
+  [style*="background-color: rgb(254, 243, 199)"],
+  [style*="background: rgb(255, 248, 225)"],
+  [style*="background-color: rgb(255, 248, 225)"] {
     background: var(--color-warning-light) !important;
+  }
+
+  [style*="background: rgb(255, 249, 196)"],
+  [style*="background-color: rgb(255, 249, 196)"] {
+    background: var(--color-rank-gold-bg) !important;
   }
 
   [style*="background: rgb(255, 237, 213)"],
@@ -353,7 +386,9 @@ button:active {
   [style*="background: rgb(236, 253, 245)"],
   [style*="background-color: rgb(236, 253, 245)"],
   [style*="background: rgb(220, 252, 231)"],
-  [style*="background-color: rgb(220, 252, 231)"] {
+  [style*="background-color: rgb(220, 252, 231)"],
+  [style*="background: rgb(232, 245, 233)"],
+  [style*="background-color: rgb(232, 245, 233)"] {
     background: var(--color-success-light) !important;
   }
 
@@ -371,30 +406,52 @@ button:active {
     background: var(--color-info-light) !important;
   }
 
+  [style*="background: rgb(243, 232, 255)"],
+  [style*="background-color: rgb(243, 232, 255)"],
+  [style*="background: rgb(250, 245, 255)"],
+  [style*="background-color: rgb(250, 245, 255)"],
+  [style*="background: rgb(245, 243, 255)"],
+  [style*="background-color: rgb(245, 243, 255)"] {
+    background: var(--color-purple-bg) !important;
+  }
+
   /* Textos escuros inline que ficariam sem contraste em superfícies escuras */
   [style*="color: rgb(35, 23, 15)"],
+  [style*="color: rgb(45, 36, 30)"],
+  [style*="color: rgb(45, 45, 45)"],
+  [style*="color: rgb(44, 62, 80)"],
+  [style*="color: rgb(26, 26, 46)"],
   [style*="color: rgb(31, 41, 55)"],
   [style*="color: rgb(17, 24, 39)"],
   [style*="color: rgb(51, 51, 51)"],
   [style*="color: rgb(44, 26, 16)"],
-  [style*="color: rgb(30, 41, 59)"] {
+  [style*="color: rgb(30, 41, 59)"],
+  [style*="color: rgb(68, 68, 68)"] {
     color: var(--color-text-main) !important;
   }
 
   [style*="color: rgb(90, 67, 50)"],
+  [style*="color: rgb(120, 90, 60)"],
+  [style*="color: rgb(92, 64, 40)"],
+  [style*="color: rgb(92, 64, 51)"],
+  [style*="color: rgb(87, 83, 78)"],
+  [style*="color: rgb(120, 113, 108)"],
+  [style*="color: rgb(107, 114, 128)"],
   [style*="color: rgb(75, 85, 99)"],
   [style*="color: rgb(100, 116, 139)"],
   [style*="color: rgb(102, 102, 102)"] {
     color: var(--color-text-secondary) !important;
   }
 
-  [style*="color: rgb(74, 50, 34)"] {
+  [style*="color: rgb(74, 50, 34)"],
+  [style*="color: rgb(140, 101, 48)"] {
     color: var(--color-primary) !important;
   }
 
   [style*="color: rgb(146, 64, 14)"],
   [style*="color: rgb(180, 83, 9)"],
-  [style*="color: rgb(120, 53, 15)"] {
+  [style*="color: rgb(120, 53, 15)"],
+  [style*="color: rgb(245, 127, 23)"] {
     color: var(--color-warning-dark) !important;
   }
 
@@ -404,7 +461,8 @@ button:active {
 
   [style*="color: rgb(22, 101, 52)"],
   [style*="color: rgb(21, 128, 61)"],
-  [style*="color: rgb(4, 120, 87)"] {
+  [style*="color: rgb(4, 120, 87)"],
+  [style*="color: rgb(46, 125, 50)"] {
     color: var(--color-success-dark) !important;
   }
 
@@ -420,35 +478,48 @@ button:active {
     color: var(--color-info-dark) !important;
   }
 
-  /* Bordas claras inline */
-  [style*="border: 1px solid rgb(229, 222, 201)"],
-  [style*="border-color: rgb(229, 222, 201)"],
-  [style*="border: 1px solid rgb(238, 238, 238)"],
-  [style*="border-color: rgb(229, 231, 235)"] {
+  [style*="color: rgb(107, 33, 168)"],
+  [style*="color: rgb(109, 40, 217)"],
+  [style*="color: rgb(91, 33, 182)"],
+  [style*="color: rgb(88, 28, 135)"] {
+    color: var(--color-purple-accent) !important;
+  }
+
+  /* Bordas claras inline que ficavam brancas estouradas no modo escuro */
+  [style*="rgb(229, 222, 201)"][style*="border"],
+  [style*="rgb(240, 240, 240)"][style*="border"],
+  [style*="rgb(240, 237, 230)"][style*="border"],
+  [style*="rgb(238, 238, 238)"][style*="border"],
+  [style*="rgb(229, 231, 235)"][style*="border"],
+  [style*="rgb(214, 207, 194)"][style*="border"],
+  [style*="rgb(209, 213, 219)"][style*="border"],
+  [style*="rgb(221, 221, 221)"][style*="border"],
+  [style*="rgb(204, 204, 204)"][style*="border"] {
     border-color: var(--color-border-light) !important;
   }
 
-  [style*="border-color: rgb(253, 230, 138)"],
-  [style*="border: 1px solid rgb(253, 230, 138)"],
-  [style*="border: 1.5px solid rgb(252, 211, 77)"],
-  [style*="border: 1px solid rgb(252, 211, 77)"] {
+  [style*="rgb(253, 230, 138)"][style*="border"],
+  [style*="rgb(252, 211, 77)"][style*="border"] {
     border-color: var(--color-warning-border) !important;
   }
 
-  [style*="border: 1.5px solid rgb(253, 186, 116)"],
-  [style*="border: 1px solid rgb(253, 186, 116)"],
-  [style*="border: 1px solid rgb(254, 215, 170)"] {
+  [style*="rgb(253, 186, 116)"][style*="border"],
+  [style*="rgb(254, 215, 170)"][style*="border"] {
     border-color: var(--color-urgent-border) !important;
   }
 
-  [style*="border-color: rgb(134, 239, 172)"],
-  [style*="border-color: rgb(187, 247, 208)"],
-  [style*="border-color: rgb(167, 243, 208)"] {
+  [style*="rgb(134, 239, 172)"][style*="border"],
+  [style*="rgb(187, 247, 208)"][style*="border"],
+  [style*="rgb(167, 243, 208)"][style*="border"] {
     border-color: var(--color-success-border) !important;
   }
 
-  [style*="border-color: rgb(254, 202, 202)"] {
+  [style*="rgb(254, 202, 202)"][style*="border"] {
     border-color: #6E2B30 !important;
+  }
+
+  [style*="rgb(216, 180, 254)"][style*="border"] {
+    border-color: var(--color-purple-border) !important;
   }
 
   /* Gradientes claros inline (banners de apoio urgente, próxima missa, aniversariantes, prêmios, avisos, modais) */
