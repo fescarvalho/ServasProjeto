@@ -78,7 +78,7 @@ export function YearReviewModal({ masses, userId, userName, onClose }: YearRevie
       );
       if (!mySignup) continue;
 
-      const pts = m.points !== undefined && m.points !== null ? m.points : getMassPoints(m.date);
+      const pts = m.points !== undefined && m.points !== null ? m.points : getMassPoints(m.date, m.local);
 
       if (mySignup.present) {
         presences += 1;

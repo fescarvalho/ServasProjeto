@@ -138,8 +138,12 @@ export function normalizeLocalName(rawLocal: unknown): string {
     }
     if (
         asciiUpper === "AGUA SANTA" ||
+        asciiUpper === "COQUEIROS" ||
+        asciiUpper === "AGUA SANTA (COQUEIROS)" ||
         asciiUpper === "COMUNIDADE AGUA SANTA" ||
-        asciiUpper === "CAPELA AGUA SANTA"
+        asciiUpper === "CAPELA AGUA SANTA" ||
+        asciiUpper === "COMUNIDADE COQUEIROS" ||
+        asciiUpper === "CAPELA COQUEIROS"
     ) {
         return "AGUA SANTA";
     }
@@ -243,8 +247,8 @@ export function buildScheduleExtractionPrompt(referenceDate: Date = new Date()):
            - "SANTUARIO" para missas na Matriz / Igreja Matriz / Santuário (ou quando estiver escrito apenas MATRIZ)
            - "SANTA TEREZINHA" para missas em Santa Terezinha ou Popular Nova
            - "SAO FRANCISCO" para missas em São Francisco ou Balneário
-           - "AGUA SANTA" para missas em Água Santa
-           - Para QUALQUER OUTRA comunidade, capela, igreja ou local, informe o nome do local em MAIÚSCULAS (ex: "SAO JOSE", "NOSSA SENHORA DE FATIMA", "CAPELA SAO PEDRO").
+           - "AGUA SANTA" para missas em Água Santa ou Coqueiros
+           - Para QUALQUER OUTRA comunidade, capela, igreja ou local (ex: "QUERENDO", "OURANIA", "TUBIACANGA (SAO BENEDITO)", "CANTINHO", "BANANEIRAS", "SANTA LUZIA (BELO MORRO)", "BARRO BRANCO", "SAO LOURENCO I", "SAO LOURENCO II", "CRUZEIRO" ou qualquer outra), informe o nome do local em MAIÚSCULAS.
            - Se a missa não especificar um local, use o local indicado no título/cabeçalho da seção ou "SANTUARIO".
         4. "name" (opcional): inclua apenas quando houver um título específico de celebração/solenidade (ex: "Missa da Família", "Solenidade de Maria Mãe de Deus", "Missa de Cinzas"). Para missas comuns, omita o campo "name".
 
@@ -254,7 +258,7 @@ export function buildScheduleExtractionPrompt(referenceDate: Date = new Date()):
             { "date": "${refYear}-03-01", "time": "09:00", "local": "SANTA TEREZINHA" },
             { "date": "${refYear}-03-01", "time": "19:00", "local": "SAO FRANCISCO" },
             { "date": "${refYear}-03-01", "time": "19:00", "local": "AGUA SANTA" },
-            { "date": "${refYear}-03-01", "time": "19:30", "local": "CAPELA SAO JOSE", "name": "Missa da Comunidade" }
+            { "date": "${refYear}-03-01", "time": "19:30", "local": "BANANEIRAS", "name": "Missa da Comunidade" }
         ]
         Não inclua nenhuma explicação ou formatação markdown. Apenas o array JSON puro (ou [] se não houver nenhuma missa no arquivo).
     `;

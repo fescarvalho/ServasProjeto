@@ -128,7 +128,7 @@ export function StatisticsModal({ masses, onClose }: StatisticsModalProps) {
       const points =
         mass.points !== undefined && mass.points !== null
           ? mass.points
-          : getMassPoints(mass.date);
+          : getMassPoints(mass.date, mass.local);
 
       mass.signups.forEach((signup) => {
         if ((signup as any).status === "RESERVA") return;

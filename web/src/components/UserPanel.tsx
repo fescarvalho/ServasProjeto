@@ -3529,7 +3529,7 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                             const pts =
                               mass.points !== undefined && mass.points !== null
                                 ? mass.points
-                                : getMassPoints(mass.date);
+                                : getMassPoints(mass.date, mass.local);
                             const timeLabel = new Date(mass.date).toLocaleTimeString("pt-BR", {
                               timeZone: "America/Sao_Paulo",
                               hour: "2-digit",
@@ -3649,9 +3649,9 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                                         fontWeight: 800,
                                         padding: "4px 8px",
                                         borderRadius: "8px",
-                                        background: pts >= 2 ? "#FEF3C7" : "#F7F5F0",
-                                        color: pts >= 2 ? "#92400E" : "#5A4332",
-                                        border: `1px solid ${pts >= 2 ? "#FDE68A" : theme.colors.borderLight}`,
+                                        background: pts >= 3 ? "#FFEDD5" : pts >= 2 ? "#FEF3C7" : "#F7F5F0",
+                                        color: pts >= 3 ? "#9A3412" : pts >= 2 ? "#92400E" : "#5A4332",
+                                        border: `1px solid ${pts >= 3 ? "#FDBA74" : pts >= 2 ? "#FDE68A" : theme.colors.borderLight}`,
                                       }}
                                     >
                                       +{pts} {pts === 1 ? "pt" : "pts"}

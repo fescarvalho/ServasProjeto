@@ -73,7 +73,7 @@ export function RankingModal({ masses, onClose, currentUserId, currentUserName }
       .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
       .map((m) => {
         const signup = m.signups.find((s) => s.userId === selectedServa.id && s.present)!;
-        const points = m.points !== undefined && m.points !== null ? m.points : getMassPoints(m.date);
+        const points = m.points !== undefined && m.points !== null ? m.points : getMassPoints(m.date, m.local);
         return { mass: m, signup, points };
       });
   }, [masses, selectedMonth, selectedYear, selectedServa]);
