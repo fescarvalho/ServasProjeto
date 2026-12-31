@@ -107,7 +107,7 @@ export async function patchMass(id: string, data: any): Promise<Mass> {
 }
 
 /**
- * Envia imagem da agenda para ser processada pela IA
+ * Envia imagem (print/foto) ou PDF da agenda para ser processado pela IA
  */
 export async function uploadScheduleImage(file: File): Promise<any[]> {
     const formData = new FormData();

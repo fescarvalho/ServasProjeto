@@ -1185,6 +1185,12 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
     try {
       setIsAiLoading(true);
       const data = await uploadScheduleImage(file);
+      if (!Array.isArray(data) || data.length === 0) {
+        setAiExtractedMasses([]);
+        setShowAiPreview(false);
+        alert("Nenhuma missa foi identificada no arquivo enviado. Verifique se o PDF ou print está legível.");
+        return;
+      }
       setAiExtractedMasses(data);
       setShowAiPreview(true);
     } catch (error: any) {
@@ -1198,24 +1204,43 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
   }
 
   async function handleConfirmAiMasses() {
+    if (aiExtractedMasses.length === 0) return;
+
+    setIsAiLoading(true);
+    const failed: any[] = [];
+    let createdCount = 0;
+
     try {
-      setIsAiLoading(true);
       for (const m of aiExtractedMasses) {
-        await createMass({
-          date: m.date,
-          time: m.time,
-          name: m.name,
-          local: m.local,
-          maxServers: getDefaultMaxServersForDate(m.date, m.local)
-        });
+        try {
+          await createMass({
+            date: m.date,
+            time: m.time,
+            name: m.name,
+            local: m.local,
+            maxServers: getDefaultMaxServersForDate(m.date, m.local)
+          });
+          createdCount++;
+        } catch (err) {
+          console.error("Erro ao criar missa:", m, err);
+          failed.push(m);
+        }
       }
-      setShowAiPreview(false);
-      setAiExtractedMasses([]);
-      onUpdate();
-      alert("Missas criadas com sucesso!");
-    } catch (error) {
-      console.error(error);
-      alert("Erro ao criar algumas missas.");
+
+      if (createdCount > 0) {
+        onUpdate();
+      }
+
+      if (failed.length === 0) {
+        setShowAiPreview(false);
+        setAiExtractedMasses([]);
+        alert(`${createdCount} ${createdCount === 1 ? "missa criada" : "missas criadas"} com sucesso!`);
+      } else {
+        setAiExtractedMasses(failed);
+        alert(
+          `${createdCount} ${createdCount === 1 ? "missa criada" : "missas criadas"}, mas ${failed.length} ${failed.length === 1 ? "falhou" : "falharam"}. Você pode tentar confirmar novamente as restantes.`
+        );
+      }
     } finally {
       setIsAiLoading(false);
     }
@@ -2376,10 +2401,10 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                     }}
                   >
                     {isAiLoading ? <Loader2 className="animate-spin" size={16} /> : <Camera size={16} />}
-                    <span>{isAiLoading ? "Lendo imagem da agenda..." : "Importar Agenda por Foto (IA)"}</span>
+                    <span>{isAiLoading ? "Lendo agenda (Foto/PDF)..." : "Importar Agenda por Foto/PDF (IA)"}</span>
                     <input
                       type="file"
-                      accept="image/*,application/pdf"
+                      accept="image/*,application/pdf,.pdf"
                       onChange={(e) => {
                         setShowToolsModal(false);
                         handleAiUpload(e);
@@ -3049,6 +3074,26 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
             </div>
           )}
 
+          {/* CARREGAMENTO DA IA */}
+          {isAiLoading && !showAiPreview && (
+            <div
+              className="new-mass-card no-print"
+              style={{
+                border: `1.5px solid ${theme.colors.secondary}`,
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+                padding: "14px 16px",
+                color: theme.colors.primary,
+                fontWeight: 700,
+                fontSize: "0.88rem",
+              }}
+            >
+              <Loader2 className="animate-spin" size={18} />
+              <span>Analisando agenda (Foto/PDF) com IA para identificar todas as missas...</span>
+            </div>
+          )}
+
           {/* PREVIEW DA IA */}
           {showAiPreview && (
             <div className="new-mass-card no-print" style={{ border: `2px solid ${theme.colors.secondary}` }}>
@@ -3078,7 +3123,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                         {new Date(m.date + "T12:00:00").toLocaleDateString("pt-BR")} às {m.time}
                       </div>
                       <div style={{ fontSize: "0.76rem", color: theme.colors.textSecondary }}>
-                        {m.name || m.local || "Santuário"}
+                        {m.local || "SANTUARIO"}{m.name ? ` • ${m.name}` : ""}
                       </div>
                     </div>
                     <button
@@ -3095,11 +3140,11 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
               <div style={{ display: "flex", gap: "8px" }}>
                 <button
                   onClick={handleConfirmAiMasses}
-                  disabled={isAiLoading}
+                  disabled={isAiLoading || aiExtractedMasses.length === 0}
                   className="btn-action-primary"
                 >
                   {isAiLoading ? <Loader2 className="animate-spin" size={16} /> : <Check size={16} />}
-                  <span>CONFIRMAR TODAS</span>
+                  <span>CONFIRMAR TODAS ({aiExtractedMasses.length})</span>
                 </button>
                 <button
                   onClick={() => setShowAiPreview(false)}

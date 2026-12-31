@@ -4,26 +4,39 @@ import { prisma } from "../config/database";
 import { authMiddleware } from "../middleware/auth.middleware";
 import { adminMiddleware } from "../middleware/admin.middleware";
 import { success, unauthorized } from "../utils/response.utils";
-import { parseScheduleImage } from "../services/ai.service";
+import { parseScheduleImage, resolveScheduleMimeType } from "../services/ai.service";
 import * as adminQuizController from "../controllers/admin.quiz.controller";
 
 const router = Router();
 const upload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 5 * 1024 * 1024 }, // Máximo 5 MB
+    limits: { fileSize: 15 * 1024 * 1024 }, // Máximo 15 MB (imagens/prints ou PDF)
     fileFilter: (_req, file, cb) => {
-        if (file.mimetype && file.mimetype.startsWith("image/")) {
+        if (resolveScheduleMimeType(file.mimetype, file.originalname)) {
             cb(null, true);
         } else {
-            cb(new Error("Apenas arquivos de imagem são permitidos."));
+            const err: any = new Error("Apenas arquivos de imagem (print/foto) ou PDF são permitidos.");
+            err.status = 400;
+            cb(err);
         }
     },
 });
 
 /**
- * POST /admin/upload-schedule — Processa imagem da agenda com IA
+ * POST /admin/upload-schedule — Processa imagem (print/foto) ou PDF da agenda com IA
  */
-router.post("/upload-schedule", authMiddleware, upload.single("schedule"), async (req, res) => {
+router.post("/upload-schedule", authMiddleware, (req, res, next) => {
+    upload.single("schedule")(req, res, (err: any) => {
+        if (err) {
+            const message =
+                err.code === "LIMIT_FILE_SIZE"
+                    ? "Arquivo muito grande. O tamanho máximo permitido é 15 MB."
+                    : err.message || "Arquivo inválido. Envie uma imagem (print/foto) ou PDF.";
+            return res.status(400).json({ error: message });
+        }
+        return next();
+    });
+}, async (req, res) => {
     try {
         // Verificar se o usuário autenticado é ADMIN
         const requestingUser = await prisma.user.findUnique({
@@ -36,14 +49,18 @@ router.post("/upload-schedule", authMiddleware, upload.single("schedule"), async
         }
 
         if (!req.file) {
-            return res.status(400).json({ error: "Nenhuma imagem enviada." });
+            return res.status(400).json({ error: "Nenhum arquivo (imagem ou PDF) enviado." });
         }
 
-        const extractedMasses = await parseScheduleImage(req.file.buffer, req.file.mimetype);
+        const extractedMasses = await parseScheduleImage(
+            req.file.buffer,
+            req.file.mimetype,
+            req.file.originalname
+        );
 
         return success(res, extractedMasses);
     } catch (error: any) {
-        console.error("Error processing schedule image:", error);
+        console.error("Error processing schedule file:", error);
         return res.status(500).json({ error: error.message || "Internal server error" });
     }
 });
