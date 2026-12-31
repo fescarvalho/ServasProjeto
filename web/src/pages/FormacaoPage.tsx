@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { Building2, Cross, CalendarDays, BookOpenText, LogOut, Shield, ShieldAlert } from 'lucide-react';
 import { UserData } from '../types/types';
+import { ThemeToggle } from '../components/ThemeToggle';
 import './FormacaoPage.css';
 
 interface Module {
@@ -70,12 +71,15 @@ export function FormacaoPage({ user, onLogout }: FormacaoPageProps) {
           <Cross size={22} color="var(--color-primary)" />
           <span>Servos do Altar</span>
         </div>
-        {user && (
-          <button className="btn-logout-formacao" onClick={onLogout}>
-            <LogOut size={18} />
-            <span>Sair</span>
-          </button>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <ThemeToggle variant="surface" />
+          {user && (
+            <button className="btn-logout-formacao" onClick={onLogout}>
+              <LogOut size={18} />
+              <span>Sair</span>
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="formacao-header">

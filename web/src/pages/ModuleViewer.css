@@ -416,54 +416,54 @@
   }
 }
 
-@media screen and (prefers-color-scheme: dark) {
-  .mv-container {
+@media screen {
+  :root[data-theme="dark"] .mv-container {
     background: var(--color-background);
   }
-  .mv-paragraph,
-  .mv-bullets li,
-  .mv-table td {
+  :root[data-theme="dark"] .mv-paragraph,
+  :root[data-theme="dark"] .mv-bullets li,
+  :root[data-theme="dark"] .mv-table td {
     color: var(--color-text-main);
   }
-  .mv-subtitle,
-  .mv-step-body strong,
-  .mv-table td:first-child {
+  :root[data-theme="dark"] .mv-subtitle,
+  :root[data-theme="dark"] .mv-step-body strong,
+  :root[data-theme="dark"] .mv-table td:first-child {
     color: var(--color-primary);
   }
-  .mv-subtitle {
+  :root[data-theme="dark"] .mv-subtitle {
     border-bottom-color: var(--color-border);
   }
-  .mv-divider,
-  .mv-step,
-  .mv-table tbody tr {
+  :root[data-theme="dark"] .mv-divider,
+  :root[data-theme="dark"] .mv-step,
+  :root[data-theme="dark"] .mv-table tbody tr {
     border-color: var(--color-border-light);
   }
-  .mv-step-body p {
+  :root[data-theme="dark"] .mv-step-body p {
     color: var(--color-text-secondary);
   }
-  .mv-callout {
+  :root[data-theme="dark"] .mv-callout {
     background: var(--color-surface-subtle);
     border-color: var(--color-border);
     border-left-color: var(--color-secondary);
   }
-  .mv-callout strong {
+  :root[data-theme="dark"] .mv-callout strong {
     color: var(--color-primary);
   }
-  .mv-callout p {
+  :root[data-theme="dark"] .mv-callout p {
     color: var(--color-text-secondary);
   }
-  .mv-table-wrapper {
+  :root[data-theme="dark"] .mv-table-wrapper {
     border-color: var(--color-border);
   }
-  .mv-table tbody tr:nth-child(even) {
+  :root[data-theme="dark"] .mv-table tbody tr:nth-child(even) {
     background: var(--color-surface-subtle);
   }
-  .mv-footer-btn {
+  :root[data-theme="dark"] .mv-footer-btn {
     background: var(--color-surface);
     border-color: var(--color-border);
     color: var(--color-primary);
   }
-  .mv-footer-btn:hover {
+  :root[data-theme="dark"] .mv-footer-btn:hover {
     background: var(--color-surface-subtle);
     border-color: var(--color-secondary);
   }

@@ -10,6 +10,8 @@ import { theme } from "./theme/theme";
 import { subscribeToPushNotifications } from "./services/push";
 import { getLastOnline, setLastOnline } from "./services/storage/localStorage.service";
 import { lazyWithRetry } from "./utils/lazyWithRetry";
+import { useThemeMode } from "./hooks/useThemeMode";
+import { ThemeToggle } from "./components/ThemeToggle";
 import {
   ChristmasModal,
   CHRISTMAS_START_ISO,
@@ -31,6 +33,9 @@ const QuizTakingPage = lazyWithRetry(() => import("./pages/QuizTakingPage").then
 const OFFLINE_TIMEOUT_MS = 180 * 24 * 60 * 60 * 1000;
 
 function App() {
+  // Sincroniza o tema claro/noturno escolhido pelo usuário (ou padrão do sistema)
+  useThemeMode();
+
   // PWA Hook
   const {
     needRefresh: [needRefresh],
@@ -242,7 +247,10 @@ function App() {
           user ? (
             <Navigate to={user.role === 'ADMIN' ? '/admin' : user.role === 'em_formacao' ? '/formacao' : '/escalas'} replace />
           ) : (
-            <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: theme.colors.background }}>
+            <div style={{ minHeight: "100vh", position: "relative", display: "flex", alignItems: "center", justifyContent: "center", background: theme.colors.background, padding: "16px", boxSizing: "border-box" }}>
+              <div style={{ position: "absolute", top: "16px", right: "16px", zIndex: 10 }}>
+                <ThemeToggle variant="surface" showLabels />
+              </div>
               <div className="card" style={{ width: "100%", maxWidth: "360px", textAlign: "center", background: theme.colors.surface, padding: "40px 32px", borderRadius: "12px", border: `1px solid ${theme.colors.borderLight}`, boxShadow: `0 10px 30px ${theme.colors.shadowBase}` }}>
                 <div style={{
                   width: 56,

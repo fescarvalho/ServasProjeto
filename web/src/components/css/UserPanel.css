@@ -631,33 +631,33 @@ body {
   border-top: 1px solid var(--color-border-light);
 }
 
-@media screen and (prefers-color-scheme: dark) {
-  .btn-servir {
+@media screen {
+  :root[data-theme="dark"] .btn-servir {
     background: linear-gradient(135deg, #5C3B26 0%, #7A4F34 100%);
     border-color: rgba(212, 175, 106, 0.5);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
   }
 
-  .btn-desistir {
+  :root[data-theme="dark"] .btn-desistir {
     background: var(--color-surface-subtle);
     color: var(--color-primary);
     border-color: var(--color-border-dark) !important;
   }
 
-  .btn-reserva {
+  :root[data-theme="dark"] .btn-reserva {
     background: linear-gradient(135deg, #9A5513 0%, #C2741A 100%);
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
   }
 
-  .responsive-card.solemnity-card {
+  :root[data-theme="dark"] .responsive-card.solemnity-card {
     background: linear-gradient(135deg, #2B2014 0%, #241910 100%) !important;
     border-color: #B57A2A !important;
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5) !important;
   }
 
-  .verde-card { background-color: #132219 !important; }
-  .roxo-card { background-color: #1F182D !important; }
-  .branco-card { background-color: #241D16 !important; border-color: #6B4B1E !important; }
-  .vermelho-card { background-color: #2B1618 !important; }
-  .rosa-card { background-color: #2B1622 !important; }
+  :root[data-theme="dark"] .verde-card { background-color: #132219 !important; }
+  :root[data-theme="dark"] .roxo-card { background-color: #1F182D !important; }
+  :root[data-theme="dark"] .branco-card { background-color: #241D16 !important; border-color: #6B4B1E !important; }
+  :root[data-theme="dark"] .vermelho-card { background-color: #2B1618 !important; }
+  :root[data-theme="dark"] .rosa-card { background-color: #2B1622 !important; }
 }
