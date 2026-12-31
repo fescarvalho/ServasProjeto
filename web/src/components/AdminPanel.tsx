@@ -2497,10 +2497,10 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
           </div>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+        <div className="admin-header-actions">
           <ThemeToggle variant="hero" />
           <button className="btn-logout-admin" onClick={onLogout} title="Sair do sistema">
-            <LogOut size={16} />
+            <LogOut size={15} />
             <span>Sair</span>
           </button>
         </div>
