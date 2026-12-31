@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, Suspense } from "react";
+import { ThemeToggle } from "./ThemeToggle";
 import {
   Shield,
   FileText,
@@ -2496,10 +2497,13 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
           </div>
         </div>
 
-        <button className="btn-logout-admin" onClick={onLogout} title="Sair do sistema">
-          <LogOut size={16} />
-          <span>Sair</span>
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <ThemeToggle variant="hero" />
+          <button className="btn-logout-admin" onClick={onLogout} title="Sair do sistema">
+            <LogOut size={16} />
+            <span>Sair</span>
+          </button>
+        </div>
       </header>
 
       {/* ALERTA DE PRÊMIO(S) SORTEADO(S) (PENDENTES DE ENTREGA PELO ADMIN) */}

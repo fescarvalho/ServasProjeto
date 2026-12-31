@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef, Suspense } from "react";
 import { useNavigate } from "react-router-dom";
+import { ThemeToggle } from "./ThemeToggle";
 import {
   Cross,
   Calendar,
@@ -1897,7 +1898,10 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
       )}
 
       {/* HEADER HERO */}
-      <div className="header-hero no-print" style={{ width: "100%", boxSizing: "border-box", paddingBottom: "34px" }}>
+      <div className="header-hero no-print" style={{ position: "relative", width: "100%", boxSizing: "border-box", paddingBottom: "34px" }}>
+        <div style={{ position: "absolute", top: "12px", right: "12px", zIndex: 5 }}>
+          <ThemeToggle variant="hero" showLabels={!isMobile} />
+        </div>
         <div className="header-icon-wrapper">
           <Cross size={28} strokeWidth={2.2} color="#E6C786" />
         </div>
