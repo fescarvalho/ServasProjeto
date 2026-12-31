@@ -51,6 +51,11 @@
   --color-rural-light: #FFEDD5;
   --color-rural-dark: #9A3412;
   --color-rural-border: #FDBA74;
+  --color-urgent-bg: linear-gradient(135deg, #FFF7ED 0%, #FEF2F2 100%);
+  --color-urgent-border: #FDBA74;
+  --color-urgent-item-border: #FED7AA;
+  --color-warm-gradient: linear-gradient(135deg, #FFFBF0 0%, #FDF2D6 100%);
+  --color-danger-gradient: linear-gradient(135deg, #FEE2E2 0%, #FEF2F2 100%);
   --color-danger: #B91C1C;
   --color-danger-light: #FEE2E2;
   --color-danger-dark: #7F1D1D;
@@ -139,6 +144,11 @@
     --color-rural-light: #331F12;
     --color-rural-dark: #FDBA74;
     --color-rural-border: #7C431D;
+    --color-urgent-bg: linear-gradient(135deg, #2C1B12 0%, #291618 100%);
+    --color-urgent-border: #7C431D;
+    --color-urgent-item-border: #4D311F;
+    --color-warm-gradient: linear-gradient(135deg, #2A2016 0%, #211812 100%);
+    --color-danger-gradient: linear-gradient(135deg, #2F1518 0%, #261215 100%);
     --color-danger: #F87171;
     --color-danger-light: #34171A;
     --color-danger-dark: #FCA5A5;
@@ -419,8 +429,16 @@ button:active {
   }
 
   [style*="border-color: rgb(253, 230, 138)"],
-  [style*="border: 1px solid rgb(253, 230, 138)"] {
+  [style*="border: 1px solid rgb(253, 230, 138)"],
+  [style*="border: 1.5px solid rgb(252, 211, 77)"],
+  [style*="border: 1px solid rgb(252, 211, 77)"] {
     border-color: var(--color-warning-border) !important;
+  }
+
+  [style*="border: 1.5px solid rgb(253, 186, 116)"],
+  [style*="border: 1px solid rgb(253, 186, 116)"],
+  [style*="border: 1px solid rgb(254, 215, 170)"] {
+    border-color: var(--color-urgent-border) !important;
   }
 
   [style*="border-color: rgb(134, 239, 172)"],
@@ -431,6 +449,25 @@ button:active {
 
   [style*="border-color: rgb(254, 202, 202)"] {
     border-color: #6E2B30 !important;
+  }
+
+  /* Gradientes claros inline (banners de apoio urgente, próxima missa, aniversariantes, prêmios, avisos, modais) */
+  [style*="linear-gradient"][style*="rgb(255, 247, 237)"] {
+    background: var(--color-urgent-bg) !important;
+  }
+
+  [style*="linear-gradient"][style*="rgb(254, 226, 226)"],
+  [style*="linear-gradient"][style*="rgb(254, 242, 242)"] {
+    background: var(--color-danger-gradient) !important;
+  }
+
+  [style*="linear-gradient"][style*="rgb(255, 251, 240)"],
+  [style*="linear-gradient"][style*="rgb(255, 251, 235)"],
+  [style*="linear-gradient"][style*="rgb(254, 243, 199)"],
+  [style*="linear-gradient"][style*="rgb(255, 253, 249)"],
+  [style*="linear-gradient"][style*="rgb(255, 253, 247)"],
+  [style*="linear-gradient"][style*="rgb(250, 246, 238)"] {
+    background: var(--color-warm-gradient) !important;
   }
 }
 
