@@ -424,7 +424,7 @@ export function Prayers() {
                                         href="https://liturgiadiaria.cnbb.org.br/"
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: theme.colors.primary, color: "#fff", padding: "8px 14px", borderRadius: "8px", textDecoration: "none", fontSize: "0.82rem", fontWeight: 700 }}
+                                        style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: theme.colors.primaryFill, color: "#fff", padding: "8px 14px", borderRadius: "8px", textDecoration: "none", fontSize: "0.82rem", fontWeight: 700 }}
                                     >
                                         <ExternalLink size={14} /> Abrir na CNBB
                                     </a>

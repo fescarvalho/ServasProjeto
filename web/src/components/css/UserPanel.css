@@ -101,10 +101,10 @@ body {
 }
 
 .menu-tabs {
-  background: white;
+  background: var(--color-surface);
   padding: 5px;
   border-radius: 50px;
-  box-shadow: 0 5px 15px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-base);
   display: flex;
   justify-content: space-between;
 }
@@ -117,7 +117,7 @@ body {
   border-radius: 8px;
   font-size: 0.85rem;
   font-weight: 600;
-  color: #666;
+  color: var(--color-text-secondary);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -127,9 +127,9 @@ body {
 }
 
 .tab-btn.active {
-  background-color: var(--color-primary);
-  color: white;
-  box-shadow: 0 2px 8px rgba(92, 64, 51, 0.35);
+  background-color: var(--color-primary-fill);
+  color: var(--color-white);
+  box-shadow: 0 2px 8px rgba(44, 26, 16, 0.35);
 }
 
 .tab-btn.logout {
@@ -209,10 +209,10 @@ body {
   scroll-snap-align: center;
   flex-shrink: 0;
 
-  background: white;
+  background: var(--color-surface);
   border-radius: 16px;
 
-  box-shadow: 0 8px 24px rgba(44, 26, 16, 0.08);
+  box-shadow: var(--shadow-base);
   border: 1px solid var(--color-border-light, #E5DEC9);
   border-left: 5px solid var(--color-primary, #4A3222);
 
@@ -245,14 +245,14 @@ body {
 
 /* Estados Visuais */
 .card-inactive {
-  background-color: #fafafa !important;
-  opacity: 0.9;
-  filter: grayscale(0.8);
+  background-color: var(--color-surface-subtle) !important;
+  opacity: 0.88;
+  filter: grayscale(0.45);
 }
 
 .mass-highlight {
   box-shadow: var(--shadow-primary) !important;
-  background-color: var(--color-white); /* Removemos o !important para permitir que as solenidades ganhem */
+  background-color: var(--color-surface); /* Removemos o !important para permitir que as solenidades ganhem */
 }
 
 /* --- SOLEMNITY EFFECTS --- */
@@ -351,7 +351,7 @@ body {
   right: 15px;
   font-size: 0.65rem;
   font-weight: 800;
-  color: rgba(0, 0, 0, 0.3);
+  color: var(--color-text-muted);
   letter-spacing: 1px;
 }
 
@@ -388,7 +388,7 @@ body {
 .pink-date-badge {
   width: 68px;
   height: 68px;
-  background: linear-gradient(180deg, var(--color-primary) 0%, var(--color-primary-dark) 100%);
+  background: linear-gradient(180deg, var(--color-primary-fill) 0%, var(--color-primary-dark) 100%);
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.15);
   display: flex;
@@ -423,7 +423,7 @@ body {
 .card-title {
   margin: 0 0 8px 0;
   font-size: 1.15rem;
-  color: #23170F;
+  color: var(--color-text-main);
   font-family: 'Inter', sans-serif;
   font-weight: 800;
   line-height: 1.2;
@@ -440,7 +440,7 @@ body {
 
 /* Pills (Função/Status) */
 .role-pill {
-  background-color: rgba(74, 50, 34, 0.08);
+  background-color: rgba(184, 146, 90, 0.12);
   color: var(--color-primary);
   border: 1px solid rgba(184, 146, 90, 0.45);
   font-weight: 700;
@@ -455,14 +455,14 @@ body {
 }
 
 .role-pill.reserva {
-  background-color: #fff3e0;
-  color: #e65100;
+  background-color: var(--color-warning-light);
+  color: var(--color-warning-dark);
   border: none;
 }
 
 .role-pill.pendente {
-  background-color: #f5f5f5;
-  color: #616161;
+  background-color: var(--color-surface-muted);
+  color: var(--color-text-secondary);
   border: none;
 }
 
@@ -472,7 +472,7 @@ body {
   align-items: center;
   gap: 6px;
   font-size: 1rem;
-  color: #2d3436;
+  color: var(--color-text-main);
   margin-bottom: 15px;
 }
 
@@ -482,7 +482,7 @@ body {
 }
 
 .vagas-text span {
-  color: #636e72;
+  color: var(--color-text-secondary);
 }
 
 /* --- BOTÕES (GRANDE E 100% LARGURA) --- */
@@ -544,16 +544,16 @@ body {
 }
 
 .btn-desistir {
-  background: #FFFDF9;
+  background: var(--color-surface-warm);
   color: var(--color-primary);
-  border: 1.5px solid #B8925A !important;
+  border: 1.5px solid var(--color-border-dark) !important;
   cursor: pointer;
 }
 
 .btn-disabled {
-  background: #EFECE6;
-  color: #8C7B6B;
-  border: 1px solid #E2DDD3;
+  background: var(--color-surface-muted);
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border-light);
   cursor: not-allowed;
   box-shadow: none;
 }
@@ -575,17 +575,17 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: white;
+  background: var(--color-surface);
   width: 100%;
   padding: 15px 20px;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--color-border-light);
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.03);
   margin-bottom: 10px;
   box-sizing: border-box;
 }
 
 .nav-btn {
-  background: rgba(92, 64, 51, 0.10);
+  background: rgba(184, 146, 90, 0.14);
   border: none;
   color: var(--color-primary);
   width: 40px;
@@ -599,14 +599,14 @@ body {
 }
 
 .nav-btn:hover {
-  background: rgba(92, 64, 51, 0.18);
+  background: rgba(184, 146, 90, 0.24);
 }
 
 .current-month-label {
   flex: 1;
   font-size: 1.2rem;
   font-weight: 800;
-  color: #333;
+  color: var(--color-text-main);
   text-transform: capitalize;
   text-align: center;
   display: flex;
@@ -617,7 +617,7 @@ body {
 
 .current-year-label {
   font-size: 0.8rem;
-  color: #888;
+  color: var(--color-text-light);
   font-weight: normal;
 }
 
@@ -627,6 +627,37 @@ body {
   text-align: center;
   padding: 20px;
   font-size: 0.75rem;
-  color: #aaa;
-  border-top: 1px solid #eee;
+  color: var(--color-text-muted);
+  border-top: 1px solid var(--color-border-light);
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  .btn-servir {
+    background: linear-gradient(135deg, #5C3B26 0%, #7A4F34 100%);
+    border-color: rgba(212, 175, 106, 0.5);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+  }
+
+  .btn-desistir {
+    background: var(--color-surface-subtle);
+    color: var(--color-primary);
+    border-color: var(--color-border-dark) !important;
+  }
+
+  .btn-reserva {
+    background: linear-gradient(135deg, #9A5513 0%, #C2741A 100%);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+  }
+
+  .responsive-card.solemnity-card {
+    background: linear-gradient(135deg, #2B2014 0%, #241910 100%) !important;
+    border-color: #B57A2A !important;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5) !important;
+  }
+
+  .verde-card { background-color: #132219 !important; }
+  .roxo-card { background-color: #1F182D !important; }
+  .branco-card { background-color: #241D16 !important; border-color: #6B4B1E !important; }
+  .vermelho-card { background-color: #2B1618 !important; }
+  .rosa-card { background-color: #2B1622 !important; }
 }

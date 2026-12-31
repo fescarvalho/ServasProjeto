@@ -11,10 +11,10 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: white;
+  background: var(--color-surface);
   padding: 15px 20px;
   border-radius: var(--radius-md);
-  box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+  box-shadow: var(--shadow-base);
   margin-bottom: 20px;
 }
 
@@ -74,7 +74,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  background: var(--color-primary);
+  background: var(--color-primary-fill);
   color: white;
   text-decoration: none;
   padding: 10px 20px;
@@ -91,12 +91,12 @@
   display: flex;
   align-items: flex-start;
   gap: 12px;
-  background: #FFF3CD;
-  color: #856404;
+  background: var(--color-warning-light);
+  color: var(--color-warning-dark);
   padding: 12px 15px;
   border-radius: var(--radius-md);
   margin-bottom: 15px;
-  border-left: 4px solid #FFEBA8;
+  border-left: 4px solid var(--color-warning);
 }
 
 .alert-icon {
@@ -111,9 +111,9 @@
 
 .iframe-wrapper {
   flex: 1;
-  background: white;
+  background: var(--color-surface);
   border-radius: var(--radius-md);
-  box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+  box-shadow: var(--shadow-base);
   overflow: hidden;
   border: 1px solid var(--color-border-light);
 }

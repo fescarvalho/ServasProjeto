@@ -1081,7 +1081,7 @@ function ServoRankingRow({
               gap: "3px",
               padding: "5px 8px",
               borderRadius: "8px",
-              background: isExpanded ? theme.colors.primary : "#FAF8F5",
+              background: isExpanded ? theme.colors.primaryFill : theme.colors.surfaceSubtle,
               color: isExpanded ? "#FFFFFF" : "#785A3C",
               border: `1px solid ${isExpanded ? theme.colors.primary : "#E5DEC9"}`,
               fontSize: "0.7rem",

@@ -231,7 +231,7 @@ function App() {
       <Suspense
         fallback={
           <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", height: "100vh", background: theme.colors.background }}>
-            <div className="loader" style={{ border: `4px solid #f3f3f3`, borderTop: `4px solid ${theme.colors.primary}`, borderRadius: "50%", width: "40px", height: "40px", animation: "spin 1s linear infinite" }}></div>
+            <div className="loader" style={{ border: `4px solid ${theme.colors.borderLight}`, borderTop: `4px solid ${theme.colors.primary}`, borderRadius: "50%", width: "40px", height: "40px", animation: "spin 1s linear infinite" }}></div>
             <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
             <p style={{ color: theme.colors.textSecondary, fontWeight: "500", marginTop: "15px" }}>Carregando...</p>
           </div>
@@ -243,7 +243,7 @@ function App() {
             <Navigate to={user.role === 'ADMIN' ? '/admin' : user.role === 'em_formacao' ? '/formacao' : '/escalas'} replace />
           ) : (
             <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: theme.colors.background }}>
-              <div className="card" style={{ width: "100%", maxWidth: "360px", textAlign: "center", background: "white", padding: "40px 32px", borderRadius: "12px", border: `1px solid ${theme.colors.borderLight}`, boxShadow: `0 10px 30px ${theme.colors.shadowBase}` }}>
+              <div className="card" style={{ width: "100%", maxWidth: "360px", textAlign: "center", background: theme.colors.surface, padding: "40px 32px", borderRadius: "12px", border: `1px solid ${theme.colors.borderLight}`, boxShadow: `0 10px 30px ${theme.colors.shadowBase}` }}>
                 <div style={{
                   width: 56,
                   height: 56,
@@ -255,7 +255,7 @@ function App() {
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  boxShadow: theme.colors.shadowPrimary
+                  boxShadow: `0 6px 18px ${theme.colors.shadowPrimary}`
                 }}>
                   <Cross size={28} strokeWidth={2.2} />
                 </div>
@@ -297,7 +297,7 @@ function App() {
             <Route path="/escalas" element={
               (isLoading && masses.length === 0) ? (
                 <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", height: "100vh", background: theme.colors.background }}>
-                  <div className="loader" style={{ border: `4px solid #f3f3f3`, borderTop: `4px solid ${theme.colors.primary}`, borderRadius: "50%", width: "40px", height: "40px", animation: "spin 1s linear infinite" }}></div>
+                  <div className="loader" style={{ border: `4px solid ${theme.colors.borderLight}`, borderTop: `4px solid ${theme.colors.primary}`, borderRadius: "50%", width: "40px", height: "40px", animation: "spin 1s linear infinite" }}></div>
                   <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
                   <p style={{ color: theme.colors.textSecondary, fontWeight: "500", marginTop: "15px" }}>Buscando escala...</p>
                 </div>
@@ -313,7 +313,7 @@ function App() {
             <Route path="/admin" element={
               (isLoading && masses.length === 0) ? (
                 <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", height: "100vh", background: theme.colors.background }}>
-                  <div className="loader" style={{ border: `4px solid #f3f3f3`, borderTop: `4px solid ${theme.colors.primary}`, borderRadius: "50%", width: "40px", height: "40px", animation: "spin 1s linear infinite" }}></div>
+                  <div className="loader" style={{ border: `4px solid ${theme.colors.borderLight}`, borderTop: `4px solid ${theme.colors.primary}`, borderRadius: "50%", width: "40px", height: "40px", animation: "spin 1s linear infinite" }}></div>
                   <style>{`@keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }`}</style>
                   <p style={{ color: theme.colors.textSecondary, fontWeight: "500", marginTop: "15px" }}>Carregando dados...</p>
                 </div>
@@ -349,18 +349,19 @@ function UpdateToast({ onUpdate }: { onUpdate: () => void }) {
   return (
     <div style={{
       position: 'fixed', bottom: '20px', left: '50%', transform: 'translateX(-50%)',
-      background: theme.colors.textMain, color: 'white', padding: '15px 20px', borderRadius: '12px',
+      background: '#2C1A10', color: '#FDFBF7', padding: '15px 20px', borderRadius: '12px',
+      border: `1px solid ${theme.colors.secondary}`,
       display: 'flex', alignItems: 'center', gap: '15px', zIndex: 10000,
-      boxShadow: theme.colors.shadowBase, width: '90%', maxWidth: '400px'
+      boxShadow: `0 8px 24px ${theme.colors.shadowPrimary}`, width: '90%', maxWidth: '400px'
     }}>
       <div style={{ flex: 1 }}>
         <span style={{ fontSize: '0.9rem', fontWeight: 'bold', display: 'block' }}>Nova versão disponível!</span>
-        <span style={{ fontSize: '0.8rem', opacity: 0.8 }}>Atualize para ver as novidades.</span>
+        <span style={{ fontSize: '0.8rem', opacity: 0.85 }}>Atualize para ver as novidades.</span>
       </div>
       <button
         onClick={onUpdate}
         style={{
-          background: theme.colors.primary, color: 'white', border: 'none', padding: '8px 15px',
+          background: theme.colors.primaryFill, color: '#FDFBF7', border: 'none', padding: '8px 15px',
           borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px'
         }}
       >

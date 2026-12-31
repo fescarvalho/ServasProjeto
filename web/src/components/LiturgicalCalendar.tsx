@@ -325,7 +325,7 @@ export function LiturgicalCalendar() {
                                     api.get(`/liturgy?date=${dateStr}`).then(res => setLiturgy(res.data)).catch(() => setLiturgyError(true));
                                 }}
                                 style={{
-                                    background: theme.colors.primary,
+                                    background: theme.colors.primaryFill,
                                     color: "white",
                                     border: "none",
                                     padding: "8px 16px",

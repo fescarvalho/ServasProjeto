@@ -250,7 +250,7 @@ function MassForm({
                 const newSignups = autoAssign({ ...mass, maxServers: newMax, isSolemnity: newIsSolemnity, signups: localSignups }, allMasses, unavailableIds);
                 setLocalSignups(newSignups);
               }}
-              style={{ background: theme.colors.primary, color: "#fff", border: "none", padding: "8px 12px", borderRadius: "8px", cursor: "pointer", fontWeight: "bold", fontSize: "0.75rem", display: "flex", gap: "6px", alignItems: "center" }}
+              style={{ background: theme.colors.primaryFill, color: "#fff", border: "none", padding: "8px 12px", borderRadius: "8px", cursor: "pointer", fontWeight: "bold", fontSize: "0.75rem", display: "flex", gap: "6px", alignItems: "center" }}
             >
               <RefreshCw size={14} /> SORTEAR ESCALA AUTOMÁTICA
             </button>
@@ -371,7 +371,7 @@ function MassForm({
       )}
 
       <div style={{ display: "flex", gap: "8px", marginTop: "8px", gridColumn: "1 / -1" }}>
-        <button type="submit" className="btn-create" style={{ background: isInline ? theme.colors.warning : theme.colors.primary, flex: 1 }}>
+        <button type="submit" className="btn-create" style={{ background: isInline ? theme.colors.warning : theme.colors.primaryFill, flex: 1 }}>
           {isInline ? "SALVAR ALTERAÇÕES" : (repeatWeekly ? "CRIAR MISSAS RECORRENTES" : "CRIAR MISSA")}
         </button>
         <button
@@ -1908,7 +1908,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                             padding: "6px 12px",
                             borderRadius: "8px",
                             border: `1px solid ${theme.colors.primary}`,
-                            background: theme.colors.primary,
+                            background: theme.colors.primaryFill,
                             color: "#FFFFFF",
                             fontSize: "0.76rem",
                             fontWeight: 700,
@@ -2036,7 +2036,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                           style={{
                             padding: "8px 14px",
                             borderRadius: "8px",
-                            background: theme.colors.primary,
+                            background: theme.colors.primaryFill,
                             color: "#fff",
                             fontSize: "0.78rem",
                             fontWeight: 800,
@@ -3169,7 +3169,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
           {/* LISTA DE MISSAS AGRUPADA POR DIA (COM ABAS DE HORÁRIO EM DIAS COM MÚLTIPLAS MISSAS) */}
           <div className="mass-list">
             {groupedAdminMasses.length === 0 ? (
-              <div style={{ textAlign: "center", padding: "40px 20px", background: "#fff", borderRadius: "14px", border: `1px dashed ${theme.colors.border}`, color: theme.colors.textMuted }}>
+              <div style={{ textAlign: "center", padding: "40px 20px", background: theme.colors.surface, borderRadius: "14px", border: `1px dashed ${theme.colors.border}`, color: theme.colors.textMuted }}>
                 <Calendar size={32} style={{ opacity: 0.35, marginBottom: "8px" }} />
                 <p style={{ margin: 0, fontWeight: 600 }}>Nenhuma missa encontrada para o período.</p>
               </div>
@@ -3199,10 +3199,10 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                   <div
                     key={group.dateKey}
                     style={{
-                      background: "#FFFFFF",
+                      background: theme.colors.surface,
                       borderRadius: "16px",
-                      border: hasSolemnity ? "1.5px solid #D97706" : `1px solid ${theme.colors.borderLight}`,
-                      boxShadow: "0 3px 12px rgba(44, 26, 16, 0.06)",
+                      border: hasSolemnity ? `1.5px solid ${theme.colors.solemnityBorder}` : `1px solid ${theme.colors.borderLight}`,
+                      boxShadow: `0 3px 12px ${theme.colors.shadowBase}`,
                       marginBottom: "16px",
                       overflow: "hidden",
                     }}
@@ -3211,8 +3211,8 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                     <div
                       style={{
                         background: hasSolemnity
-                          ? "linear-gradient(135deg, #B45309 0%, #D97706 100%)"
-                          : "linear-gradient(135deg, #4A3222 0%, #5A3E2B 100%)",
+                          ? theme.colors.solemnityHeaderGradient
+                          : theme.colors.dayHeaderGradient,
                         color: "#FDFBF7",
                         padding: "12px 16px",
                         display: "flex",
@@ -3279,7 +3279,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                                 padding: "7px 12px",
                                 borderRadius: "10px",
                                 border: isSelectedTab ? `1.5px solid ${theme.colors.primary}` : `1px solid ${theme.colors.border}`,
-                                background: isSelectedTab ? theme.colors.primary : "#FFFFFF",
+                                background: isSelectedTab ? theme.colors.primaryFill : "#FFFFFF",
                                 color: isSelectedTab ? "#FFFFFF" : "#23170F",
                                 fontWeight: 800,
                                 fontSize: "0.78rem",
@@ -3323,7 +3323,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                             padding: "7px 11px",
                             borderRadius: "10px",
                             border: activeMassSelection === "ALL" ? `1.5px solid ${theme.colors.primary}` : `1px solid ${theme.colors.border}`,
-                            background: activeMassSelection === "ALL" ? theme.colors.primary : "#FFFFFF",
+                            background: activeMassSelection === "ALL" ? theme.colors.primaryFill : "#FFFFFF",
                             color: activeMassSelection === "ALL" ? "#FFFFFF" : theme.colors.textSecondary,
                             fontWeight: 700,
                             fontSize: "0.74rem",
@@ -3805,7 +3805,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                                                     padding: "8px 10px",
                                                     borderRadius: "6px",
                                                     border: `1px solid ${isSelected ? theme.colors.primary : "#E5DEC9"}`,
-                                                    background: isSelected ? theme.colors.primary : "#ffffff",
+                                                    background: isSelected ? theme.colors.primaryFill : "#ffffff",
                                                     color: isSelected ? "#ffffff" : "#23170F",
                                                     fontWeight: 600,
                                                     fontSize: "0.82rem",
@@ -3970,7 +3970,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                   padding: "6px 12px",
                   borderRadius: "8px",
                   border: `1px solid ${servaFilter === f.id ? theme.colors.primary : theme.colors.border}`,
-                  background: servaFilter === f.id ? theme.colors.primary : "#ffffff",
+                  background: servaFilter === f.id ? theme.colors.primaryFill : "#ffffff",
                   color: servaFilter === f.id ? "#ffffff" : theme.colors.textSecondary,
                   fontSize: "0.75rem",
                   fontWeight: 700,
