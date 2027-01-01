@@ -1,6 +1,11 @@
 import { prisma } from "../config/database";
 import { buildShortNamesData, getActiveShortNamesData } from "./user.service";
-import { getBrazilCurrentYearMonth, getPreviousMonth, resolveMonthlyWinner } from "./prize.service";
+import {
+    getBrazilCurrentYearMonth,
+    getPreviousMonth,
+    MonthlyWinnerResolution,
+    resolveMonthlyWinner,
+} from "./prize.service";
 
 function formatNameList(names: string[]): string {
     if (names.length === 0) return "";
@@ -20,6 +25,7 @@ const MONTH_NAMES = [
     "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
     "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
 ];
+const verifiedChampionNoticeIds = new Set<string>();
 
 function isMonthlyChampionNoticeText(text: string): boolean {
     return (
@@ -29,6 +35,71 @@ function isMonthlyChampionNoticeText(text: string): boolean {
     );
 }
 
+/**
+ * Explica o critério de desempate oficial quando outro(a) servo(a) empatou na mesma pontuação do vencedor.
+ */
+export function explainMonthlyTiebreaker(
+    resolution: MonthlyWinnerResolution,
+    shortNamesById: Record<string, string> = {}
+): string | null {
+    const winner = resolution.winner;
+    if (!winner) return null;
+
+    const getShortName = (userId: string, fullName: string) =>
+        shortNamesById[userId] || fullName.trim().split(/\s+/)[0];
+
+    const tiedEligible = (resolution.ranking || []).filter(
+        (c) =>
+            c.userId !== winner.userId &&
+            c.userId !== resolution.prevWinnerId &&
+            c.score === winner.score
+    );
+
+    if (tiedEligible.length > 0) {
+        const runnerUp = tiedEligible[0];
+        const tiedNames = formatNameList(
+            tiedEligible.map((c) => getShortName(c.userId, c.name))
+        );
+        const ptsLabel = `${winner.score} ${winner.score === 1 ? "pt" : "pts"}`;
+
+        let reason: string;
+        if (winner.totalPresences !== runnerUp.totalPresences) {
+            reason = `mais presenças no altar (${winner.totalPresences} × ${runnerUp.totalPresences})`;
+        } else if (winner.substitutions !== runnerUp.substitutions) {
+            reason = `mais substituições ajudando colegas (${winner.substitutions} × ${runnerUp.substitutions})`;
+        } else if (winner.specialPresences !== runnerUp.specialPresences) {
+            reason = `mais missas especiais de 2+ pts (${winner.specialPresences} × ${runnerUp.specialPresences})`;
+        } else if (winner.absences !== runnerUp.absences) {
+            reason = `menos faltas no mês (${winner.absences} × ${runnerUp.absences})`;
+        } else if (winner.lastWonSortKey !== runnerUp.lastWonSortKey) {
+            reason = !winner.lastWonSortKey
+                ? "ainda não havia sido Destaque do Mês anteriormente"
+                : "há mais tempo sem vencer o Destaque do Mês";
+        } else if (winner.yearlyPresences !== runnerUp.yearlyPresences) {
+            reason = `mais presenças acumuladas no ano (${winner.yearlyPresences} × ${runnerUp.yearlyPresences})`;
+        } else {
+            reason = "ordem alfabética após igualdade em todos os critérios";
+        }
+
+        return `⚖️ Critério de desempate (empate em ${ptsLabel} com ${tiedNames}): ${reason}.`;
+    }
+
+    // Caso o único empate em pontos tenha sido com quem já venceu o mês anterior (regra de rodízio)
+    if (
+        resolution.skippedPrevWinner &&
+        resolution.skippedPrevWinner.score === winner.score
+    ) {
+        const skippedName = getShortName(
+            resolution.skippedPrevWinner.userId,
+            resolution.skippedPrevWinner.name
+        );
+        const ptsLabel = `${winner.score} ${winner.score === 1 ? "pt" : "pts"}`;
+        return `⚖️ Critério de desempate (empate em ${ptsLabel} com ${skippedName}): rodízio mensal (quem venceu o mês anterior não repete em meses consecutivos).`;
+    }
+
+    return null;
+}
+
 export function buildMonthlyChampionNoticeText(params: {
     championName: string;
     monthName: string;
@@ -36,8 +107,17 @@ export function buildMonthlyChampionNoticeText(params: {
     massScore: number;
     quizPoints: number;
     totalScore: number;
+    tiebreakerNote?: string | null;
 }): string {
-    const { championName, monthName, totalPresences, massScore, quizPoints, totalScore } = params;
+    const {
+        championName,
+        monthName,
+        totalPresences,
+        massScore,
+        quizPoints,
+        totalScore,
+        tiebreakerNote,
+    } = params;
     const presencesLabel = `${totalPresences} ${totalPresences === 1 ? "presença" : "presenças"} no altar`;
     const totalLabel = `${totalScore} ${totalScore === 1 ? "ponto" : "pontos"}`;
 
@@ -46,11 +126,15 @@ export function buildMonthlyChampionNoticeText(params: {
             ? `⛪ ${presencesLabel} (${massScore} ${massScore === 1 ? "pt" : "pts"}) • 🎓 Quiz: ${quizPoints} ${quizPoints === 1 ? "pt" : "pts"} • Total: ${totalLabel}.`
             : `⛪ ${presencesLabel} • Total: ${totalLabel}.`;
 
-    return [
+    const lines = [
         `🏆 Parabéns, ${championName}! Destaque do mês de ${monthName}!`,
         breakdownLine,
-        `Obrigado pelo zelo e dedicação no serviço ao Altar. Que Deus abençoe! ✨`,
-    ].join("\n");
+    ];
+    if (tiebreakerNote) {
+        lines.push(tiebreakerNote);
+    }
+    lines.push(`Obrigado pelo zelo e dedicação no serviço ao Altar. Que Deus abençoe! ✨`);
+    return lines.join("\n");
 }
 
 /**
@@ -93,16 +177,16 @@ export async function getActiveNotices() {
         )
     );
 
-    // Atualiza automaticamente aviso ativo do Destaque do Mês no formato antigo para incluir o detalhamento de presenças e quiz
-    const legacyChampionNotices = notices.filter(
-        (n) => isMonthlyChampionNoticeText(n.text) && !n.text.includes("no altar")
+    // Sincroniza uma vez por boot qualquer aviso ativo do Destaque do Mês para garantir presenças, quiz e desempate atualizados
+    const unverifiedChampionNotices = notices.filter(
+        (n) => isMonthlyChampionNoticeText(n.text) && !verifiedChampionNoticeIds.has(n.id)
     );
-    if (legacyChampionNotices.length > 0) {
+    if (unverifiedChampionNotices.length > 0) {
         try {
             const { year: curYear, month: curMonth } = getBrazilCurrentYearMonth();
             const prev = getPreviousMonth(curYear, curMonth);
             const previousMonthName = MONTH_NAMES[prev.month];
-            const matching = legacyChampionNotices.filter((n) =>
+            const matching = unverifiedChampionNotices.filter((n) =>
                 n.text.includes(`mês de ${previousMonthName}`)
             );
             if (matching.length > 0) {
@@ -111,6 +195,7 @@ export async function getActiveNotices() {
                     const championName =
                         shortNames.byId[resolution.winner.userId] ||
                         resolution.winner.name.trim().split(/\s+/)[0];
+                    const tiebreakerNote = explainMonthlyTiebreaker(resolution, shortNames.byId);
                     const upgradedText = buildMonthlyChampionNoticeText({
                         championName,
                         monthName: previousMonthName,
@@ -118,19 +203,25 @@ export async function getActiveNotices() {
                         massScore: resolution.winner.massScore,
                         quizPoints: resolution.winner.quizPoints,
                         totalScore: resolution.winner.score,
+                        tiebreakerNote,
                     });
                     for (const notice of matching) {
-                        notice.text = upgradedText;
-                        await prisma.notice
-                            .update({
-                                where: { id: notice.id },
-                                data: { text: upgradedText },
-                            })
-                            .catch((err) =>
-                                console.error("[NoticeService] Erro ao atualizar texto do Destaque do Mês:", err)
-                            );
+                        if (notice.text !== upgradedText) {
+                            notice.text = upgradedText;
+                            await prisma.notice
+                                .update({
+                                    where: { id: notice.id },
+                                    data: { text: upgradedText },
+                                })
+                                .catch((err) =>
+                                    console.error("[NoticeService] Erro ao atualizar texto do Destaque do Mês:", err)
+                                );
+                        }
                     }
                 }
+            }
+            for (const notice of unverifiedChampionNotices) {
+                verifiedChampionNoticeIds.add(notice.id);
             }
         } catch (err) {
             console.error("[NoticeService] Erro ao detalhar aviso ativo do Destaque do Mês:", err);
@@ -236,6 +327,7 @@ export async function postMonthlyChampionNotice() {
     const championName =
         shortNames.byId[resolution.winner.userId] ||
         resolution.winner.name.trim().split(/\s+/)[0];
+    const tiebreakerNote = explainMonthlyTiebreaker(resolution, shortNames.byId);
 
     const text = buildMonthlyChampionNoticeText({
         championName,
@@ -244,6 +336,7 @@ export async function postMonthlyChampionNotice() {
         massScore: resolution.winner.massScore,
         quizPoints: resolution.winner.quizPoints,
         totalScore: resolution.winner.score,
+        tiebreakerNote,
     });
 
     await prisma.notice.create({
