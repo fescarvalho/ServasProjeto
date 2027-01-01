@@ -24,6 +24,28 @@ export const DEFAULT_BALLOON_PRIZES: string[] = [
     "🎁 Presente surpresa",
 ];
 
+export interface RosaryOrderDetails {
+    colors: string;
+    centerpiece: string;
+    crossModel: string;
+    includeName: boolean;
+    nameOnBeads?: string | null;
+    beadsMaterial: string;
+    metalFinish: string;
+    notes?: string | null;
+    submittedAt: string;
+    updatedAt?: string;
+}
+
+export function isRosaryPrize(prizeWon?: string | null): boolean {
+    if (!prizeWon) return false;
+    const normalized = String(prizeWon)
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+    return normalized.includes("terco");
+}
+
 export interface PrizeClaimRecord {
     ymKey: string; // "YYYY-MM", "MANUAL-..." ou TEST_CLAIM_KEY
     customLabel?: string | null;
@@ -41,6 +63,7 @@ export interface PrizeClaimRecord {
     delivered: boolean;
     deliveredAt?: string | null;
     skippedPrevWinnerName?: string | null;
+    rosaryOrder?: RosaryOrderDetails | null;
 }
 
 export interface ManualBalloonGrant {
@@ -560,7 +583,31 @@ export async function getMyPendingBalloonStatus(userId: string) {
         }
     }
 
-    // 3º Caso já tenha estourado um balão manual ainda pendente de entrega, exibe o lembrete do prêmio
+    // 3º Caso tenha ganhado um Terço ainda não entregue, prioriza retornar para o servo preencher/editar o formulário
+    const allUserUndeliveredClaims = Object.values(state.claims || {})
+        .filter((c) => c && c.winnerId === userId && !c.delivered && c.ymKey !== TEST_CLAIM_KEY)
+        .sort((a, b) => (b.claimedAt || b.ymKey).localeCompare(a.claimedAt || a.ymKey));
+
+    const pendingRosaryFormClaim =
+        allUserUndeliveredClaims.find((c) => isRosaryPrize(c.prizeWon) && !c.rosaryOrder) ||
+        allUserUndeliveredClaims.find((c) => isRosaryPrize(c.prizeWon));
+
+    if (pendingRosaryFormClaim) {
+        return {
+            eligible: true,
+            alreadyClaimed: true,
+            ymKey: pendingRosaryFormClaim.ymKey,
+            customLabel: pendingRosaryFormClaim.customLabel || undefined,
+            year: pendingRosaryFormClaim.year,
+            month: pendingRosaryFormClaim.month,
+            score: pendingRosaryFormClaim.score,
+            totalPresences: pendingRosaryFormClaim.totalPresences,
+            specialPresences: pendingRosaryFormClaim.specialPresences,
+            claim: pendingRosaryFormClaim,
+        };
+    }
+
+    // 4º Caso já tenha estourado um balão manual ainda pendente de entrega, exibe o lembrete do prêmio
     const myUndeliveredManualClaim = manualGrants
         .map((g) => state.claims[g.id])
         .find((c) => c && c.winnerId === userId && !c.delivered);
@@ -783,6 +830,86 @@ export async function setPrizeClaimDelivered(ymKey: string, delivered: boolean):
     return claim;
 }
 
+/**
+ * Salva ou atualiza o formulário de personalização do Terço preenchido pelo(a) vencedor(a)
+ */
+export async function savePrizeRosaryOrder(
+    userId: string,
+    ymKey: string,
+    input: {
+        colors?: unknown;
+        centerpiece?: unknown;
+        crossModel?: unknown;
+        includeName?: boolean;
+        nameOnBeads?: unknown;
+        beadsMaterial?: unknown;
+        metalFinish?: unknown;
+        notes?: unknown;
+    }
+): Promise<PrizeClaimRecord> {
+    const state = await getSystemPrizeState();
+    const claim = state.claims[ymKey];
+    if (!claim) {
+        throw new Error("Registro de prêmio não encontrado.");
+    }
+    if (claim.winnerId !== userId) {
+        throw new Error("Apenas o(a) vencedor(a) deste prêmio pode preencher as preferências do terço.");
+    }
+    if (!isRosaryPrize(claim.prizeWon)) {
+        throw new Error("Este formulário é exclusivo para quem ganhou o prêmio Terço.");
+    }
+    if (claim.delivered) {
+        throw new Error("Este prêmio já foi entregue pela coordenação e não pode mais ser alterado.");
+    }
+
+    const cleanField = (val: unknown, maxLen = 200) => String(val ?? "").trim().slice(0, maxLen);
+
+    const colors = cleanField(input.colors, 200);
+    const centerpiece = cleanField(input.centerpiece, 200);
+    const crossModel = cleanField(input.crossModel, 200);
+    const includeName = Boolean(input.includeName);
+    const nameOnBeads = includeName ? cleanField(input.nameOnBeads, 100) : null;
+    const beadsMaterial = cleanField(input.beadsMaterial, 200);
+    const metalFinish = cleanField(input.metalFinish, 160);
+    const notes = cleanField(input.notes, 500) || null;
+
+    if (!colors) {
+        throw new Error("Informe as cores de sua preferência para o terço.");
+    }
+    if (!centerpiece) {
+        throw new Error("Informe o santo ou devoção desejada para o entremeio (medalha central).");
+    }
+    if (!crossModel) {
+        throw new Error("Informe o modelo de cruz desejado.");
+    }
+    if (includeName && !nameOnBeads) {
+        throw new Error("Informe qual nome deseja colocar nas contas do terço.");
+    }
+    if (!beadsMaterial) {
+        throw new Error("Informe o material das contas e o tipo de fio/montagem desejado.");
+    }
+    if (!metalFinish) {
+        throw new Error("Informe a cor/acabamento desejado para as peças de metal.");
+    }
+
+    const nowIso = new Date().toISOString();
+    claim.rosaryOrder = {
+        colors,
+        centerpiece,
+        crossModel,
+        includeName,
+        nameOnBeads,
+        beadsMaterial,
+        metalFinish,
+        notes,
+        submittedAt: claim.rosaryOrder?.submittedAt || nowIso,
+        updatedAt: nowIso,
+    };
+
+    await saveSystemPrizeState(state);
+    return claim;
+}
+
 export async function startOrResetTestBalloon(): Promise<void> {
     const state = await getSystemPrizeState();
     state.testActive = true;
@@ -862,6 +989,70 @@ export async function removeManualBalloonGrant(grantId: string): Promise<void> {
     state.manualGrants = (state.manualGrants || []).filter((g) => g.id !== grantId);
     // Se ainda não foi entregue e o admin quis cancelar um disparo pendente, mantém claims já estourados intactos
     await saveSystemPrizeState(state);
+}
+
+/**
+ * Envia o formulário de personalização do Terço diretamente para um(a) servo(a) específico(a),
+ * sem precisar sortear entre os 10 balões (ex: vencedor de mês anterior que ganhará o Terço).
+ */
+export async function createDirectRosaryClaim(data: {
+    userId: string;
+    year: number;
+    month: number; // 0..11
+    customLabel?: string;
+}): Promise<PrizeClaimRecord> {
+    const user = await prisma.user.findUnique({
+        where: { id: data.userId },
+        select: { id: true, name: true, role: true },
+    });
+    if (!user || user.role === "INATIVO" || user.role === "ENCERRADO") {
+        throw new Error("Servo(a) não encontrado(a) ou inativo(a).");
+    }
+
+    const state = await getSystemPrizeState();
+    const label =
+        (data.customLabel || "").trim() ||
+        `${PT_MONTH_NAMES[data.month] || "Mês"}/${data.year}`;
+
+    // Evita duplicar se já existir um Terço não entregue para essa mesma pessoa no mesmo mês/ano
+    const existingUndelivered = Object.values(state.claims || {}).find(
+        (c) =>
+            c &&
+            c.ymKey !== TEST_CLAIM_KEY &&
+            c.winnerId === user.id &&
+            c.year === data.year &&
+            c.month === data.month &&
+            !c.delivered &&
+            isRosaryPrize(c.prizeWon)
+    );
+    if (existingUndelivered) {
+        return existingUndelivered;
+    }
+
+    const ymKey = `ROSARY-${data.year}-${String(data.month + 1).padStart(2, "0")}-${user.id.slice(0, 8)}-${Date.now().toString(36)}`;
+    const claim: PrizeClaimRecord = {
+        ymKey,
+        customLabel: label,
+        year: data.year,
+        month: data.month,
+        winnerId: user.id,
+        winnerName: user.name,
+        score: 0,
+        totalPresences: 0,
+        specialPresences: 0,
+        balloonIndex: -1, // Envio direto do formulário do Terço (sem balão)
+        prizeWon: "📿 Terço",
+        allBalloons: [],
+        claimedAt: new Date().toISOString(),
+        delivered: false,
+        deliveredAt: null,
+        skippedPrevWinnerName: null,
+        rosaryOrder: null,
+    };
+
+    state.claims[ymKey] = claim;
+    await saveSystemPrizeState(state);
+    return claim;
 }
 
 /**

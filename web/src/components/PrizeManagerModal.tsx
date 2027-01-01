@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
-import { X, Gift, Save, CheckCircle2, Clock, AlertCircle, Loader2, Trophy, Send, Trash2 } from "lucide-react";
+import { X, Gift, Save, CheckCircle2, Clock, AlertCircle, Loader2, Trophy, Send, Trash2, Copy, Check } from "lucide-react";
 import { theme } from "../theme/theme";
 import {
     AdminPrizeOverview,
     clearTestBalloon,
     createManualBalloonGrant,
     deleteManualBalloonGrant,
+    formatRosaryOrderWhatsAppText,
     getAdminPrizeOverview,
+    isRosaryPrize,
+    PrizeClaimRecord,
+    sendDirectRosaryForm,
     setPrizeDelivered,
     startOrResetTestBalloon,
     updateBalloonPrizes,
@@ -25,18 +29,53 @@ const MONTHS = [
 
 const BALLOON_COUNT = 10;
 
+function getDefaultPrevMonthYear(): { month: number; year: number } {
+    const now = new Date();
+    const m = now.getMonth();
+    const y = now.getFullYear();
+    return m === 0 ? { month: 11, year: y - 1 } : { month: m - 1, year: y };
+}
+
 export function PrizeManagerModal({ onClose, onUpdated }: PrizeManagerModalProps) {
+    const defaultRef = getDefaultPrevMonthYear();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [granting, setGranting] = useState(false);
+    const [sendingRosaryForm, setSendingRosaryForm] = useState(false);
     const [togglingYm, setTogglingYm] = useState<string | null>(null);
     const [overview, setOverview] = useState<AdminPrizeOverview | null>(null);
     const [prizesList, setPrizesList] = useState<string[]>(Array(BALLOON_COUNT).fill(""));
     const [usersList, setUsersList] = useState<{ id: string; name: string }[]>([]);
     const [grantUserId, setGrantUserId] = useState("");
-    const [grantMonth, setGrantMonth] = useState(9); // Outubro padrão
-    const [grantYear, setGrantYear] = useState(2026);
+    const [grantMonth, setGrantMonth] = useState(defaultRef.month);
+    const [grantYear, setGrantYear] = useState(defaultRef.year);
     const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+    const [copiedYmKey, setCopiedYmKey] = useState<string | null>(null);
+
+    const handleCopyRosaryOrder = async (claim: PrizeClaimRecord, periodLabel: string) => {
+        const text = formatRosaryOrderWhatsAppText(claim, periodLabel);
+        if (!text) return;
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(text);
+            } else {
+                const ta = document.createElement("textarea");
+                ta.value = text;
+                ta.style.position = "fixed";
+                ta.style.opacity = "0";
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand("copy");
+                document.body.removeChild(ta);
+            }
+            setCopiedYmKey(claim.ymKey);
+            setTimeout(() => {
+                setCopiedYmKey((prev) => (prev === claim.ymKey ? null : prev));
+            }, 2500);
+        } catch {
+            setFeedback({ type: "err", text: "Não foi possível copiar o pedido automaticamente." });
+        }
+    };
 
     const loadData = async () => {
         try {
@@ -117,6 +156,35 @@ export function PrizeManagerModal({ onClose, onUpdated }: PrizeManagerModalProps
             });
         } finally {
             setGranting(false);
+        }
+    };
+
+    const handleSendDirectRosaryForm = async () => {
+        if (!grantUserId) {
+            setFeedback({ type: "err", text: "Selecione o(a) servo(a) para enviar o formulário do terço." });
+            return;
+        }
+        try {
+            setSendingRosaryForm(true);
+            setFeedback(null);
+            const created = await sendDirectRosaryForm({
+                userId: grantUserId,
+                year: grantYear,
+                month: grantMonth,
+            });
+            setGrantUserId("");
+            setFeedback({
+                type: "ok",
+                text: `📿 Formulário de personalização do Terço liberado para ${created.winnerName} (${created.customLabel || `${MONTHS[created.month]}/${created.year}`})! Assim que abrir o app, aparecerá para preencher.`,
+            });
+            await loadData();
+        } catch (err: any) {
+            setFeedback({
+                type: "err",
+                text: err?.response?.data?.message || err?.response?.data?.error || "Erro ao liberar formulário do terço.",
+            });
+        } finally {
+            setSendingRosaryForm(false);
         }
     };
 
@@ -282,11 +350,11 @@ export function PrizeManagerModal({ onClose, onUpdated }: PrizeManagerModalProps
                                     }}
                                 >
                                     <div>
-                                        <div style={{ fontWeight: 800, fontSize: "0.9rem", color: "#4A3222" }}>
-                                            🎯 Disparar Balões p/ Servo(a) Específico(a)
+                                        <div style={{ fontWeight: 800, fontSize: "0.9rem", color: theme.colors.primary }}>
+                                            🎯 Disparar Balões ou Formulário do Terço
                                         </div>
-                                        <div style={{ fontSize: "0.75rem", color: "#785A3C", marginTop: "2px" }}>
-                                            Envie os 10 balõezinhos para vencedores de meses passados ou premiações avulsas.
+                                        <div style={{ fontSize: "0.75rem", color: theme.colors.textSecondary, marginTop: "2px" }}>
+                                            Envie os 10 balõezinhos ou libere diretamente o formulário de personalização do Terço para um(a) servo(a) específico(a).
                                         </div>
                                     </div>
 
@@ -329,26 +397,54 @@ export function PrizeManagerModal({ onClose, onUpdated }: PrizeManagerModalProps
                                             <option value={2027}>2027</option>
                                         </select>
 
-                                        <button
-                                            type="submit"
-                                            disabled={granting}
-                                            style={{
-                                                padding: "8px 14px",
-                                                borderRadius: "10px",
-                                                border: "none",
-                                                background: "#B45309",
-                                                color: "#FFFFFF",
-                                                fontWeight: 800,
-                                                fontSize: "0.8rem",
-                                                cursor: granting ? "not-allowed" : "pointer",
-                                                display: "inline-flex",
-                                                alignItems: "center",
-                                                gap: "6px",
-                                            }}
-                                        >
-                                            {granting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                                            <span>Disparar Balões</span>
-                                        </button>
+                                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", width: "100%" }}>
+                                            <button
+                                                type="submit"
+                                                disabled={granting || sendingRosaryForm}
+                                                style={{
+                                                    flex: "1 1 150px",
+                                                    padding: "8px 14px",
+                                                    borderRadius: "10px",
+                                                    border: "none",
+                                                    background: "#B45309",
+                                                    color: "#FFFFFF",
+                                                    fontWeight: 800,
+                                                    fontSize: "0.79rem",
+                                                    cursor: granting || sendingRosaryForm ? "not-allowed" : "pointer",
+                                                    display: "inline-flex",
+                                                    alignItems: "center",
+                                                    justifyContent: "center",
+                                                    gap: "6px",
+                                                }}
+                                            >
+                                                {granting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                                                <span>Disparar Balões</span>
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                disabled={granting || sendingRosaryForm}
+                                                onClick={handleSendDirectRosaryForm}
+                                                style={{
+                                                    flex: "1 1 170px",
+                                                    padding: "8px 14px",
+                                                    borderRadius: "10px",
+                                                    border: "none",
+                                                    background: theme.colors.primaryFill,
+                                                    color: "#FDFBF7",
+                                                    fontWeight: 800,
+                                                    fontSize: "0.79rem",
+                                                    cursor: granting || sendingRosaryForm ? "not-allowed" : "pointer",
+                                                    display: "inline-flex",
+                                                    alignItems: "center",
+                                                    justifyContent: "center",
+                                                    gap: "6px",
+                                                }}
+                                            >
+                                                {sendingRosaryForm ? <Loader2 size={14} className="animate-spin" /> : <span>📿</span>}
+                                                <span>Enviar Form do Terço</span>
+                                            </button>
+                                        </div>
                                     </form>
 
                                     {pendingGrants.length > 0 && (
@@ -612,59 +708,156 @@ export function PrizeManagerModal({ onClose, onUpdated }: PrizeManagerModalProps
                                         </div>
                                     ) : (
                                         <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                                            {overview.claims.map((c) => (
-                                                <div
-                                                    key={c.ymKey}
-                                                    style={{
-                                                        padding: "10px 12px",
-                                                        borderRadius: "10px",
-                                                        background: c.delivered ? "#F9FAFB" : "#FFFBEB",
-                                                        border: `1px solid ${c.delivered ? "#E5E7EB" : "#FDE68A"}`,
-                                                        display: "flex",
-                                                        justifyContent: "space-between",
-                                                        alignItems: "center",
-                                                        gap: "10px",
-                                                        flexWrap: "wrap",
-                                                    }}
-                                                >
-                                                    <div style={{ flex: 1, minWidth: "180px" }}>
-                                                        <div style={{ fontSize: "0.72rem", fontWeight: 800, color: "#8C6530", textTransform: "uppercase" }}>
-                                                            {c.ymKey === "TESTE-SIMULACAO"
-                                                                ? "🧪 Simulação"
-                                                                : c.customLabel || `${MONTHS[c.month]}/${c.year}`}{" "}
-                                                            • Balão {c.balloonIndex + 1}
-                                                        </div>
-                                                        <div style={{ fontSize: "0.88rem", fontWeight: 800, color: "#4A3222" }}>
-                                                            {c.winnerName}
-                                                        </div>
-                                                        <div style={{ fontSize: "0.82rem", fontWeight: 700, color: "#B45309", marginTop: "2px" }}>
-                                                            🎁 {c.prizeWon}
-                                                        </div>
-                                                    </div>
+                                            {overview.claims.map((c) => {
+                                                const periodLabel =
+                                                    c.ymKey === "TESTE-SIMULACAO"
+                                                        ? "🧪 Simulação"
+                                                        : c.customLabel || `${MONTHS[c.month]}/${c.year}`;
+                                                const isRosary = isRosaryPrize(c.prizeWon);
+                                                const isCopied = copiedYmKey === c.ymKey;
 
-                                                    <button
-                                                        type="button"
-                                                        disabled={togglingYm === c.ymKey}
-                                                        onClick={() => handleToggleDelivered(c.ymKey, !c.delivered)}
+                                                return (
+                                                    <div
+                                                        key={c.ymKey}
                                                         style={{
-                                                            padding: "6px 11px",
-                                                            borderRadius: "8px",
-                                                            border: c.delivered ? "1px solid #86EFAC" : "none",
-                                                            background: c.delivered ? "#DCFCE7" : "#166534",
-                                                            color: c.delivered ? "#166534" : "#FFFFFF",
-                                                            fontSize: "0.75rem",
-                                                            fontWeight: 800,
-                                                            cursor: "pointer",
-                                                            display: "inline-flex",
-                                                            alignItems: "center",
-                                                            gap: "5px",
+                                                            padding: "10px 12px",
+                                                            borderRadius: "10px",
+                                                            background: c.delivered ? theme.colors.surfaceSubtle : theme.colors.warningSoft,
+                                                            border: `1px solid ${c.delivered ? theme.colors.borderLight : theme.colors.warningBorder}`,
+                                                            display: "flex",
+                                                            flexDirection: "column",
+                                                            gap: "8px",
                                                         }}
                                                     >
-                                                        <CheckCircle2 size={14} />
-                                                        <span>{c.delivered ? "Entregue" : "Marcar Entregue"}</span>
-                                                    </button>
-                                                </div>
-                                            ))}
+                                                        <div
+                                                            style={{
+                                                                display: "flex",
+                                                                justifyContent: "space-between",
+                                                                alignItems: "center",
+                                                                gap: "10px",
+                                                                flexWrap: "wrap",
+                                                            }}
+                                                        >
+                                                            <div style={{ flex: 1, minWidth: "180px" }}>
+                                                                <div style={{ fontSize: "0.72rem", fontWeight: 800, color: theme.colors.secondary, textTransform: "uppercase" }}>
+                                                                    {periodLabel} •{" "}
+                                                                    {c.balloonIndex >= 0
+                                                                        ? `Balão ${c.balloonIndex + 1}`
+                                                                        : "Envio direto"}
+                                                                </div>
+                                                                <div style={{ fontSize: "0.88rem", fontWeight: 800, color: theme.colors.primary }}>
+                                                                    {c.winnerName}
+                                                                </div>
+                                                                <div style={{ fontSize: "0.82rem", fontWeight: 700, color: theme.colors.warningDark, marginTop: "2px" }}>
+                                                                    🎁 {c.prizeWon}
+                                                                </div>
+                                                            </div>
+
+                                                            <button
+                                                                type="button"
+                                                                disabled={togglingYm === c.ymKey}
+                                                                onClick={() => handleToggleDelivered(c.ymKey, !c.delivered)}
+                                                                style={{
+                                                                    padding: "6px 11px",
+                                                                    borderRadius: "8px",
+                                                                    border: c.delivered ? `1px solid ${theme.colors.successBorder}` : "none",
+                                                                    background: c.delivered ? theme.colors.successLight : "#166534",
+                                                                    color: c.delivered ? theme.colors.successDark : "#FFFFFF",
+                                                                    fontSize: "0.75rem",
+                                                                    fontWeight: 800,
+                                                                    cursor: "pointer",
+                                                                    display: "inline-flex",
+                                                                    alignItems: "center",
+                                                                    gap: "5px",
+                                                                }}
+                                                            >
+                                                                <CheckCircle2 size={14} />
+                                                                <span>{c.delivered ? "Entregue" : "Marcar Entregue"}</span>
+                                                            </button>
+                                                        </div>
+
+                                                        {isRosary && c.rosaryOrder ? (
+                                                            <div
+                                                                style={{
+                                                                    background: theme.colors.surface,
+                                                                    border: `1px solid ${theme.colors.border}`,
+                                                                    borderRadius: "10px",
+                                                                    padding: "10px 11px",
+                                                                    fontSize: "0.76rem",
+                                                                    color: theme.colors.textSecondary,
+                                                                    display: "flex",
+                                                                    flexDirection: "column",
+                                                                    gap: "4px",
+                                                                    lineHeight: 1.4,
+                                                                }}
+                                                            >
+                                                                <div
+                                                                    style={{
+                                                                        display: "flex",
+                                                                        justifyContent: "space-between",
+                                                                        alignItems: "center",
+                                                                        gap: "8px",
+                                                                        marginBottom: "3px",
+                                                                        flexWrap: "wrap",
+                                                                    }}
+                                                                >
+                                                                    <span style={{ fontWeight: 800, fontSize: "0.78rem", color: theme.colors.primary }}>
+                                                                        📿 Preferências do Terço
+                                                                    </span>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => handleCopyRosaryOrder(c, periodLabel)}
+                                                                        style={{
+                                                                            display: "inline-flex",
+                                                                            alignItems: "center",
+                                                                            gap: "4px",
+                                                                            padding: "4px 9px",
+                                                                            borderRadius: "8px",
+                                                                            border: `1px solid ${isCopied ? theme.colors.successBorder : theme.colors.border}`,
+                                                                            background: isCopied ? theme.colors.successLight : theme.colors.surfaceSubtle,
+                                                                            color: isCopied ? theme.colors.successDark : theme.colors.primary,
+                                                                            fontSize: "0.71rem",
+                                                                            fontWeight: 800,
+                                                                            cursor: "pointer",
+                                                                        }}
+                                                                    >
+                                                                        {isCopied ? <Check size={12} /> : <Copy size={12} />}
+                                                                        <span>{isCopied ? "Pedido copiado!" : "Copiar pedido"}</span>
+                                                                    </button>
+                                                                </div>
+                                                                <div><strong style={{ color: theme.colors.textMain }}>Cores:</strong> {c.rosaryOrder.colors}</div>
+                                                                <div><strong style={{ color: theme.colors.textMain }}>Entremeio:</strong> {c.rosaryOrder.centerpiece}</div>
+                                                                <div><strong style={{ color: theme.colors.textMain }}>Cruz:</strong> {c.rosaryOrder.crossModel}</div>
+                                                                <div>
+                                                                    <strong style={{ color: theme.colors.textMain }}>Nome nas contas:</strong>{" "}
+                                                                    {c.rosaryOrder.includeName && c.rosaryOrder.nameOnBeads
+                                                                        ? `Sim — ${c.rosaryOrder.nameOnBeads}`
+                                                                        : "Sem nome"}
+                                                                </div>
+                                                                <div><strong style={{ color: theme.colors.textMain }}>Material e fio:</strong> {c.rosaryOrder.beadsMaterial}</div>
+                                                                <div><strong style={{ color: theme.colors.textMain }}>Metais:</strong> {c.rosaryOrder.metalFinish}</div>
+                                                                {c.rosaryOrder.notes && (
+                                                                    <div><strong style={{ color: theme.colors.textMain }}>Observações:</strong> {c.rosaryOrder.notes}</div>
+                                                                )}
+                                                            </div>
+                                                        ) : isRosary && !c.delivered ? (
+                                                            <div
+                                                                style={{
+                                                                    fontSize: "0.73rem",
+                                                                    fontWeight: 700,
+                                                                    color: theme.colors.warningDark,
+                                                                    background: theme.colors.surface,
+                                                                    border: `1px dashed ${theme.colors.warningBorder}`,
+                                                                    borderRadius: "8px",
+                                                                    padding: "6px 9px",
+                                                                }}
+                                                            >
+                                                                ⏳ Aguardando {c.winnerName} preencher o formulário de personalização do terço.
+                                                            </div>
+                                                        ) : null}
+                                                    </div>
+                                                );
+                                            })}
                                         </div>
                                     )}
                                 </div>

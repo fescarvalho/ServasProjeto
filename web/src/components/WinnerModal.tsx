@@ -2,7 +2,8 @@ import { useState } from "react";
 import { Crown, Sparkles, X, Gift, Loader2 } from "lucide-react";
 import { theme } from "../theme/theme";
 import { formatServoName } from "../utils/format.utils";
-import { popWinnerBalloon, PrizeClaimRecord } from "../services/api/prize.service";
+import { isRosaryPrize, popWinnerBalloon, PrizeClaimRecord } from "../services/api/prize.service";
+import { RosaryOrderForm } from "./RosaryOrderForm";
 
 interface WinnerModalProps {
     score: number;
@@ -388,11 +389,11 @@ export function WinnerModal({
                     >
                         <div
                             style={{
-                                background: "linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%)",
-                                border: "2px solid #D97706",
+                                background: theme.colors.rankGoldBg,
+                                border: `2px solid ${theme.colors.rankGoldBorder}`,
                                 borderRadius: "18px",
                                 padding: "16px 14px",
-                                boxShadow: "0 8px 24px rgba(217, 119, 6, 0.25)",
+                                boxShadow: "0 8px 24px rgba(217, 119, 6, 0.22)",
                             }}
                         >
                             <div
@@ -404,40 +405,57 @@ export function WinnerModal({
                                     fontWeight: 800,
                                     textTransform: "uppercase",
                                     letterSpacing: "0.06em",
-                                    color: "#92400E",
+                                    color: theme.colors.warningDark,
                                     marginBottom: "6px",
                                 }}
                             >
                                 <Gift size={15} />
-                                <span>Balão {claim.balloonIndex + 1} Estourou! Seu Presente:</span>
+                                <span>
+                                    {claim.balloonIndex >= 0
+                                        ? `Balão ${claim.balloonIndex + 1} Estourou! Seu Presente:`
+                                        : "Presente Especial — Personalize seu Terço:"}
+                                </span>
                             </div>
                             <div
                                 style={{
                                     fontSize: "1.22rem",
                                     fontWeight: 900,
-                                    color: "#4A3222",
+                                    color: theme.colors.primary,
                                     lineHeight: 1.3,
                                     margin: "4px 0 8px 0",
                                 }}
                             >
                                 {claim.prizeWon}
                             </div>
-                            <div style={{ fontSize: "0.79rem", color: "#78350F", fontWeight: 600 }}>
+                            <div style={{ fontSize: "0.79rem", color: theme.colors.textSecondary, fontWeight: 600 }}>
                                 {claim.delivered
                                     ? "✅ Presente já entregue pela coordenação!"
-                                    : "✨ A coordenação já foi avisada automaticamente do seu prêmio!"}
+                                    : isRosaryPrize(claim.prizeWon) && !claim.rosaryOrder
+                                      ? "📿 Preencha abaixo como você quer que o seu terço seja feito!"
+                                      : "✨ A coordenação já foi avisada automaticamente do seu prêmio!"}
                             </div>
                         </div>
+
+                        {isRosaryPrize(claim.prizeWon) && (
+                            <RosaryOrderForm
+                                claim={claim}
+                                userName={userName}
+                                onSaved={(updatedClaim) => {
+                                    setClaim(updatedClaim);
+                                    onClaimed?.(updatedClaim);
+                                }}
+                            />
+                        )}
 
                         {otherPrizes.length > 0 && (
                             <div
                                 style={{
-                                    background: "#FAF8F5",
-                                    border: "1px solid #E5DEC9",
+                                    background: theme.colors.surfaceSubtle,
+                                    border: `1px solid ${theme.colors.borderLight}`,
                                     borderRadius: "12px",
                                     padding: "10px 10px",
                                     fontSize: "0.72rem",
-                                    color: "#785A3C",
+                                    color: theme.colors.textSecondary,
                                 }}
                             >
                                 <div style={{ fontWeight: 700, marginBottom: "6px" }}>
@@ -448,8 +466,9 @@ export function WinnerModal({
                                         <span
                                             key={op.idx}
                                             style={{
-                                                background: "#FFF",
-                                                border: "1px solid #E5DEC9",
+                                                background: theme.colors.surface,
+                                                border: `1px solid ${theme.colors.borderLight}`,
+                                                color: theme.colors.textMain,
                                                 borderRadius: "999px",
                                                 padding: "2px 8px",
                                                 fontWeight: 600,
@@ -469,17 +488,31 @@ export function WinnerModal({
                                 width: "100%",
                                 padding: "12px",
                                 borderRadius: "12px",
-                                border: "none",
-                                background: theme.colors.primaryGradient,
-                                color: "white",
+                                border:
+                                    isRosaryPrize(claim.prizeWon) && !claim.rosaryOrder
+                                        ? `1px solid ${theme.colors.border}`
+                                        : "none",
+                                background:
+                                    isRosaryPrize(claim.prizeWon) && !claim.rosaryOrder
+                                        ? theme.colors.surfaceSubtle
+                                        : theme.colors.primaryGradient,
+                                color:
+                                    isRosaryPrize(claim.prizeWon) && !claim.rosaryOrder
+                                        ? theme.colors.textSecondary
+                                        : "white",
                                 fontWeight: 800,
-                                fontSize: "0.92rem",
+                                fontSize: "0.88rem",
                                 cursor: "pointer",
-                                boxShadow: theme.colors.shadowPrimary,
+                                boxShadow:
+                                    isRosaryPrize(claim.prizeWon) && !claim.rosaryOrder
+                                        ? "none"
+                                        : theme.colors.shadowPrimary,
                                 marginTop: "2px",
                             }}
                         >
-                            Que benção! Fechar ✨
+                            {isRosaryPrize(claim.prizeWon) && !claim.rosaryOrder
+                                ? "Preencher depois"
+                                : "Que bênção! Fechar ✨"}
                         </button>
                     </div>
                 )}

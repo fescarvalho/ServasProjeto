@@ -68,6 +68,7 @@ import {
 } from "../services/api/user.service";
 import {
   getMyPendingPrize,
+  isRosaryPrize,
   MyPendingPrizeResponse,
   PrizeClaimRecord,
 } from "../services/api/prize.service";
@@ -744,14 +745,23 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
       getMyPendingPrize()
         .then((res) => {
           if (cancelled) return;
-          if (!res?.eligible || res.alreadyClaimed) {
+          const isUndeliveredRosary = Boolean(
+            res?.alreadyClaimed &&
+              res.claim &&
+              !res.claim.delivered &&
+              isRosaryPrize(res.claim.prizeWon)
+          );
+
+          if (!res?.eligible || (res.alreadyClaimed && !isUndeliveredRosary)) {
             setPendingPrize(null);
             return;
           }
           setPendingPrize(res);
 
-          // Abre automaticamente apenas enquanto ainda NÃO estourou o balão (1x por sessão)
-          if (!hasAutoOpenedBalloonRef.current) {
+          // Abre automaticamente se ainda não estourou o balão OU ganhou o Terço e ainda não preencheu o formulário (1x por sessão)
+          const needsImmediateAction =
+            !res.alreadyClaimed || (isUndeliveredRosary && !res.claim?.rosaryOrder);
+          if (needsImmediateAction && !hasAutoOpenedBalloonRef.current) {
             hasAutoOpenedBalloonRef.current = true;
             setShowWinnerModal(true);
           }
@@ -788,8 +798,14 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
 
   const handleCloseWinnerModal = () => {
     setShowWinnerModal(false);
-    // Assim que estourar o balão e fechar o modal, limpa o estado para não exibir mais nenhum aviso
-    setPendingPrize((prev) => (prev?.alreadyClaimed ? null : prev));
+    // Se ganhou um Terço ainda não entregue, mantém o banner para poder preencher/editar as preferências; nos demais prêmios, limpa o aviso
+    setPendingPrize((prev) => {
+      if (!prev?.alreadyClaimed) return prev;
+      if (prev.claim && !prev.claim.delivered && isRosaryPrize(prev.claim.prizeWon)) {
+        return prev;
+      }
+      return null;
+    });
   };
 
   async function loadSwapRequests() {
@@ -2330,67 +2346,103 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
         </div>
       )}
 
-      {/* BANNER DE PREMIAÇÃO DO MÊS (EXIBIDO APENAS ENQUANTO O BALÃO AINDA NÃO FOI ESTOURADO) */}
-      {pendingPrize?.eligible && !pendingPrize.alreadyClaimed && (
-        <div
-          className="no-print"
-          onClick={() => setShowWinnerModal(true)}
-          style={{
-            margin: "12px 15px 0 15px",
-            padding: "13px 15px",
-            borderRadius: "14px",
-            background: "linear-gradient(135deg, #FEF3C7 0%, #FDE68A 100%)",
-            border: "2px solid #D97706",
-            color: "#4A3222",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "12px",
-            cursor: "pointer",
-            boxShadow: "0 6px 16px rgba(217, 119, 6, 0.22)",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
-            <div style={{ background: "#D97706", color: "#fff", padding: "8px", borderRadius: "50%", flexShrink: 0, display: "flex" }}>
-              <Gift size={18} />
+      {/* BANNER DE PREMIAÇÃO DO MÊS (BALÃO PENDENTE OU PERSONALIZAÇÃO DO TERÇO) */}
+      {pendingPrize?.eligible &&
+        (!pendingPrize.alreadyClaimed ||
+          (pendingPrize.claim &&
+            !pendingPrize.claim.delivered &&
+            isRosaryPrize(pendingPrize.claim.prizeWon))) && (() => {
+          const isRosaryFollowUp = Boolean(
+            pendingPrize.alreadyClaimed &&
+              pendingPrize.claim &&
+              isRosaryPrize(pendingPrize.claim.prizeWon)
+          );
+          const hasRosaryOrder = Boolean(pendingPrize.claim?.rosaryOrder);
+
+          return (
+            <div
+              className="no-print"
+              onClick={() => setShowWinnerModal(true)}
+              style={{
+                margin: "12px 15px 0 15px",
+                padding: "13px 15px",
+                borderRadius: "14px",
+                background: hasRosaryOrder ? theme.colors.surfaceSubtle : theme.colors.rankGoldBg,
+                border: `1.5px solid ${hasRosaryOrder ? theme.colors.successBorder : theme.colors.rankGoldBorder}`,
+                color: theme.colors.textMain,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                cursor: "pointer",
+                boxShadow: "0 6px 16px rgba(217, 119, 6, 0.16)",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+                <div
+                  style={{
+                    background: hasRosaryOrder ? theme.colors.success : theme.colors.warning,
+                    color: "#fff",
+                    padding: "8px",
+                    borderRadius: "50%",
+                    flexShrink: 0,
+                    display: "flex",
+                  }}
+                >
+                  <Gift size={18} />
+                </div>
+                <div style={{ fontSize: "0.82rem", lineHeight: 1.35 }}>
+                  {!pendingPrize.alreadyClaimed ? (
+                    <>
+                      <div style={{ fontWeight: 900, fontSize: "0.88rem", color: theme.colors.primary }}>
+                        🎈 Você venceu o Destaque do Mês!
+                      </div>
+                      <div style={{ fontWeight: 600, color: theme.colors.textSecondary }}>
+                        Toque aqui para escolher e estourar seu balão premiado!
+                      </div>
+                    </>
+                  ) : isRosaryFollowUp && !hasRosaryOrder ? (
+                    <>
+                      <div style={{ fontWeight: 900, fontSize: "0.86rem", color: theme.colors.primary }}>
+                        📿 Você ganhou um Terço!
+                      </div>
+                      <div style={{ fontSize: "0.75rem", fontWeight: 600, color: theme.colors.textSecondary }}>
+                        Toque aqui para escolher cores, cruz, entremeio e nome do seu terço.
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div style={{ fontWeight: 900, fontSize: "0.85rem", color: theme.colors.successDark }}>
+                        📿 Pedido do seu Terço enviado!
+                      </div>
+                      <div style={{ fontSize: "0.75rem", fontWeight: 600, color: theme.colors.textSecondary }}>
+                        A coordenação já recebeu suas escolhas. Toque para ver ou editar.
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+              <span
+                style={{
+                  background: theme.colors.primaryFill,
+                  color: "#FDFBF7",
+                  padding: "6px 11px",
+                  borderRadius: "999px",
+                  fontSize: "0.74rem",
+                  fontWeight: 800,
+                  flexShrink: 0,
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {!pendingPrize.alreadyClaimed
+                  ? "Estourar 🎈"
+                  : isRosaryFollowUp && !hasRosaryOrder
+                    ? "Personalizar"
+                    : "Ver / Editar"}
+              </span>
             </div>
-            <div style={{ fontSize: "0.82rem", lineHeight: 1.35 }}>
-              {!pendingPrize.alreadyClaimed ? (
-                <>
-                  <div style={{ fontWeight: 900, fontSize: "0.88rem", color: "#78350F" }}>
-                    🎈 Você venceu o Destaque do Mês!
-                  </div>
-                  <div style={{ fontWeight: 600, color: "#92400E" }}>
-                    Toque aqui para escolher e estourar seu balão premiado!
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div style={{ fontWeight: 900, fontSize: "0.85rem", color: "#78350F" }}>
-                    🎁 Seu prêmio: {pendingPrize.claim?.prizeWon}
-                  </div>
-                  <div style={{ fontSize: "0.75rem", fontWeight: 600, color: "#92400E" }}>
-                    Procure a coordenação para retirar seu presente!
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-          <span
-            style={{
-              background: "#4A3222",
-              color: "#FFF",
-              padding: "6px 11px",
-              borderRadius: "999px",
-              fontSize: "0.74rem",
-              fontWeight: 800,
-              flexShrink: 0,
-            }}
-          >
-            {!pendingPrize.alreadyClaimed ? "Estourar 🎈" : "Ver"}
-          </span>
-        </div>
-      )}
+          );
+        })()}
 
       {/* AVISO DE SUSPENSÃO TEMPORÁRIA DE ESCALAS */}
       {hasValidSuspension && mySuspension && (
