@@ -2640,8 +2640,8 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
                   <Megaphone size={20} fill="white" />
                 </div>
                 <div>
-                  <strong style={{ display: "block", fontSize: "0.78rem", textTransform: "uppercase", letterSpacing: "0.5px", color: theme.colors.warningDark, marginBottom: "2px" }}>Comunicado do Grupo</strong>
-                  <span style={{ fontSize: "0.98rem", fontWeight: "bold" }}>{notice.text}</span>
+                  <strong style={{ display: "block", fontSize: "0.78rem", textTransform: "uppercase", letterSpacing: "0.5px", color: theme.colors.warningDark, marginBottom: "4px" }}>Comunicado do Grupo</strong>
+                  <span style={{ display: "block", fontSize: "0.94rem", fontWeight: "bold", whiteSpace: "pre-line", lineHeight: 1.45 }}>{notice.text}</span>
                 </div>
               </div>
             );
