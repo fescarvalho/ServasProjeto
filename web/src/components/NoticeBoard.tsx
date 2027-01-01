@@ -150,7 +150,7 @@ export function NoticeBoard({ readOnly = false }: NoticeBoardProps) {
                     🎂 Automático
                   </span>
                 )}
-                <span style={{ color: "#333", lineHeight: "1.4" }}>{notice.text}</span>
+                <span style={{ color: "#333", lineHeight: "1.45", whiteSpace: "pre-line" }}>{notice.text}</span>
               </div>
 
               {!readOnly && !isBirthday && (

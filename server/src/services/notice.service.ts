@@ -16,6 +16,10 @@ function computeAge(birthDate: Date, today: Date): number | null {
 }
 
 const CHAMPION_NOTICE_MAX_AGE_MS = 48 * 60 * 60 * 1000; // 48 horas
+const MONTH_NAMES = [
+    "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+    "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+];
 
 function isMonthlyChampionNoticeText(text: string): boolean {
     return (
@@ -23,6 +27,30 @@ function isMonthlyChampionNoticeText(text: string): boolean {
         text.includes("Serva Campeã") ||
         text.includes("Campeão do mês")
     );
+}
+
+export function buildMonthlyChampionNoticeText(params: {
+    championName: string;
+    monthName: string;
+    totalPresences: number;
+    massScore: number;
+    quizPoints: number;
+    totalScore: number;
+}): string {
+    const { championName, monthName, totalPresences, massScore, quizPoints, totalScore } = params;
+    const presencesLabel = `${totalPresences} ${totalPresences === 1 ? "presença" : "presenças"} no altar`;
+    const totalLabel = `${totalScore} ${totalScore === 1 ? "ponto" : "pontos"}`;
+
+    const breakdownLine =
+        quizPoints > 0
+            ? `⛪ ${presencesLabel} (${massScore} ${massScore === 1 ? "pt" : "pts"}) • 🎓 Quiz: ${quizPoints} ${quizPoints === 1 ? "pt" : "pts"} • Total: ${totalLabel}.`
+            : `⛪ ${presencesLabel} • Total: ${totalLabel}.`;
+
+    return [
+        `🏆 Parabéns, ${championName}! Destaque do mês de ${monthName}!`,
+        breakdownLine,
+        `Obrigado pelo zelo e dedicação no serviço ao Altar. Que Deus abençoe! ✨`,
+    ].join("\n");
 }
 
 /**
@@ -64,6 +92,50 @@ export async function getActiveNotices() {
             (u) => !["teste@servas.com", "formacao@serva.com", "formacao2026@servos.com"].includes(u.email)
         )
     );
+
+    // Atualiza automaticamente aviso ativo do Destaque do Mês no formato antigo para incluir o detalhamento de presenças e quiz
+    const legacyChampionNotices = notices.filter(
+        (n) => isMonthlyChampionNoticeText(n.text) && !n.text.includes("no altar")
+    );
+    if (legacyChampionNotices.length > 0) {
+        try {
+            const { year: curYear, month: curMonth } = getBrazilCurrentYearMonth();
+            const prev = getPreviousMonth(curYear, curMonth);
+            const previousMonthName = MONTH_NAMES[prev.month];
+            const matching = legacyChampionNotices.filter((n) =>
+                n.text.includes(`mês de ${previousMonthName}`)
+            );
+            if (matching.length > 0) {
+                const resolution = await resolveMonthlyWinner(prev.year, prev.month);
+                if (resolution.winner) {
+                    const championName =
+                        shortNames.byId[resolution.winner.userId] ||
+                        resolution.winner.name.trim().split(/\s+/)[0];
+                    const upgradedText = buildMonthlyChampionNoticeText({
+                        championName,
+                        monthName: previousMonthName,
+                        totalPresences: resolution.winner.totalPresences,
+                        massScore: resolution.winner.massScore,
+                        quizPoints: resolution.winner.quizPoints,
+                        totalScore: resolution.winner.score,
+                    });
+                    for (const notice of matching) {
+                        notice.text = upgradedText;
+                        await prisma.notice
+                            .update({
+                                where: { id: notice.id },
+                                data: { text: upgradedText },
+                            })
+                            .catch((err) =>
+                                console.error("[NoticeService] Erro ao atualizar texto do Destaque do Mês:", err)
+                            );
+                    }
+                }
+            }
+        } catch (err) {
+            console.error("[NoticeService] Erro ao detalhar aviso ativo do Destaque do Mês:", err);
+        }
+    }
 
     const todayBrazilStr = new Date().toLocaleString("en-US", { timeZone: "America/Sao_Paulo" });
     const today = new Date(todayBrazilStr);
@@ -141,8 +213,7 @@ export async function postMonthlyChampionNotice() {
     const { year: curYear, month: curMonth } = getBrazilCurrentYearMonth();
     const prev = getPreviousMonth(curYear, curMonth);
 
-    const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
-    const previousMonthName = monthNames[prev.month];
+    const previousMonthName = MONTH_NAMES[prev.month];
 
     const recentCutoff = new Date(Date.now() - 45 * 24 * 60 * 60 * 1000);
     const existingNotice = await prisma.notice.findFirst({
@@ -166,7 +237,14 @@ export async function postMonthlyChampionNotice() {
         shortNames.byId[resolution.winner.userId] ||
         resolution.winner.name.trim().split(/\s+/)[0];
 
-    const text = `🏆 Parabéns ${championName}! Você foi o Destaque do mês de ${previousMonthName} com ${resolution.winner.totalPresences} presenças e ${resolution.winner.score} pontos! Deus abençoe! 🏆`;
+    const text = buildMonthlyChampionNoticeText({
+        championName,
+        monthName: previousMonthName,
+        totalPresences: resolution.winner.totalPresences,
+        massScore: resolution.winner.massScore,
+        quizPoints: resolution.winner.quizPoints,
+        totalScore: resolution.winner.score,
+    });
 
     await prisma.notice.create({
         data: { text, active: true }

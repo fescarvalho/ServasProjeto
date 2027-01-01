@@ -91,6 +91,8 @@ export interface RankedMonthlyCandidate {
     userId: string;
     name: string;
     score: number;
+    massScore: number;
+    quizPoints: number;
     totalPresences: number;
     substitutions: number;
     specialPresences: number;
@@ -278,6 +280,8 @@ export async function computeRawMonthRanking(
                     userId: u.id,
                     name: u.name,
                     score: 0,
+                    massScore: 0,
+                    quizPoints: 0,
                     totalPresences: 0,
                     substitutions: 0,
                     specialPresences: 0,
@@ -292,6 +296,7 @@ export async function computeRawMonthRanking(
 
             if (signup.present) {
                 map[u.id].score += pts;
+                map[u.id].massScore += pts;
                 map[u.id].totalPresences += 1;
                 if (signup.isSubstitution) {
                     map[u.id].substitutions += 1;
@@ -314,6 +319,8 @@ export async function computeRawMonthRanking(
                     userId: qEntry.userId,
                     name: qEntry.userName,
                     score: 0,
+                    massScore: 0,
+                    quizPoints: 0,
                     totalPresences: 0,
                     substitutions: 0,
                     specialPresences: 0,
@@ -323,6 +330,7 @@ export async function computeRawMonthRanking(
                     firstSignupMs: Number.MAX_SAFE_INTEGER,
                 };
             }
+            map[qEntry.userId].quizPoints += qEntry.totalPoints;
             map[qEntry.userId].score += qEntry.totalPoints;
         }
     } catch (quizErr) {
@@ -394,6 +402,8 @@ export async function resolveMonthlyWinner(
                 userId: state.claims[ymKey].winnerId,
                 name: state.claims[ymKey].winnerName,
                 score: state.claims[ymKey].score,
+                massScore: state.claims[ymKey].score,
+                quizPoints: 0,
                 totalPresences: state.claims[ymKey].totalPresences,
                 substitutions: 0,
                 specialPresences: state.claims[ymKey].specialPresences,
