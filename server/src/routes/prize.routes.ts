@@ -5,9 +5,10 @@ import { adminMiddleware } from "../middleware/admin.middleware";
 
 const router = Router();
 
-// Rotas do servo autenticado (verificar se venceu o mês fechado e estourar 1 dos 3 balões)
+// Rotas do servo autenticado (verificar se venceu o mês fechado, estourar balão e personalizar terço)
 router.get("/my-pending", authMiddleware, prizeController.getMyPendingPrize);
 router.post("/pop", authMiddleware, prizeController.popBalloon);
+router.put("/claims/:ymKey/rosary-order", authMiddleware, prizeController.saveRosaryOrder);
 
 // Rotas da coordenação (Admin)
 router.get("/admin", authMiddleware, adminMiddleware, prizeController.getAdminOverview);

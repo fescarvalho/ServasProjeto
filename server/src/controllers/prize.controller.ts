@@ -43,6 +43,43 @@ export async function popBalloon(req: Request, res: Response) {
     }
 }
 
+export async function saveRosaryOrder(req: Request, res: Response) {
+    try {
+        if (!req.userId) {
+            return res.status(401).json({ error: "Não autenticado." });
+        }
+        const { ymKey } = req.params;
+        if (!ymKey) {
+            return badRequest(res, "Identificador do prêmio inválido.");
+        }
+        const {
+            colors,
+            centerpiece,
+            crossModel,
+            includeName,
+            nameOnBeads,
+            beadsMaterial,
+            metalFinish,
+            notes,
+        } = req.body || {};
+
+        const updatedClaim = await prizeService.savePrizeRosaryOrder(String(req.userId), String(ymKey), {
+            colors,
+            centerpiece,
+            crossModel,
+            includeName: Boolean(includeName),
+            nameOnBeads,
+            beadsMaterial,
+            metalFinish,
+            notes,
+        });
+        return success(res, updatedClaim);
+    } catch (err: any) {
+        console.error("Save rosary order error:", err);
+        return badRequest(res, err.message || "Não foi possível salvar as preferências do terço.");
+    }
+}
+
 export async function getAdminOverview(req: Request, res: Response) {
     try {
         res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate, proxy-revalidate");

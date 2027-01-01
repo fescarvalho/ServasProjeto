@@ -76,7 +76,9 @@ import {
 } from "../services/api/user.service";
 import {
   AdminPrizeOverview,
+  formatRosaryOrderWhatsAppText,
   getAdminPrizeOverview,
+  isRosaryPrize,
   setPrizeDelivered,
 } from "../services/api/prize.service";
 import {
@@ -2581,13 +2583,14 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                 undelivered.ymKey === "TESTE-SIMULACAO"
                   ? "Simulação"
                   : undelivered.customLabel || `${mNames[undelivered.month] || ""}/${undelivered.year}`;
+              const isRosary = isRosaryPrize(undelivered.prizeWon);
 
               return (
                 <div
                   key={undelivered.ymKey}
                   style={{
-                    background: "rgba(255,255,255,0.72)",
-                    border: "1px solid #F59E0B",
+                    background: theme.colors.surface,
+                    border: `1px solid ${theme.colors.warningBorder}`,
                     borderRadius: "9px",
                     padding: "8px 10px",
                     display: "flex",
@@ -2597,36 +2600,72 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                     flexWrap: "wrap",
                   }}
                 >
-                  <div style={{ fontSize: "0.8rem", color: "#4A3222", fontWeight: 700, flex: 1, minWidth: "180px" }}>
-                    <span style={{ color: "#92400E", fontWeight: 800 }}>[{monthLabel}]</span>{" "}
-                    <strong>{undelivered.winnerName}</strong> (Balão {undelivered.balloonIndex + 1}) →{" "}
-                    <span style={{ color: "#B45309", fontWeight: 900 }}>{undelivered.prizeWon}</span>
+                  <div style={{ fontSize: "0.8rem", color: theme.colors.textMain, fontWeight: 700, flex: 1, minWidth: "180px" }}>
+                    <div>
+                      <span style={{ color: theme.colors.warningDark, fontWeight: 800 }}>[{monthLabel}]</span>{" "}
+                      <strong>{undelivered.winnerName}</strong> (Balão {undelivered.balloonIndex + 1}) →{" "}
+                      <span style={{ color: theme.colors.primary, fontWeight: 900 }}>{undelivered.prizeWon}</span>
+                    </div>
+                    {isRosary && (
+                      <div style={{ fontSize: "0.72rem", marginTop: "3px", color: undelivered.rosaryOrder ? theme.colors.successDark : theme.colors.warningDark, fontWeight: 700 }}>
+                        {undelivered.rosaryOrder
+                          ? `📿 Personalização recebida: ${undelivered.rosaryOrder.colors} • ${undelivered.rosaryOrder.centerpiece}`
+                          : "⏳ Aguardando preenchimento do formulário do terço"}
+                      </div>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await setPrizeDelivered(undelivered.ymKey, true);
-                        const fresh = await getAdminPrizeOverview();
-                        setPrizeOverview(fresh);
-                      } catch {
-                        alert("Erro ao marcar prêmio como entregue.");
-                      }
-                    }}
-                    style={{
-                      background: "#166534",
-                      color: "#fff",
-                      border: "none",
-                      borderRadius: "7px",
-                      padding: "5px 10px",
-                      fontSize: "0.73rem",
-                      fontWeight: 800,
-                      cursor: "pointer",
-                      flexShrink: 0,
-                    }}
-                  >
-                    Entregue ✅
-                  </button>
+                  <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+                    {isRosary && undelivered.rosaryOrder && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const text = formatRosaryOrderWhatsAppText(undelivered, monthLabel);
+                          try {
+                            await navigator.clipboard?.writeText(text);
+                            alert("Pedido do terço copiado! Cole no WhatsApp para encomendar.");
+                          } catch {
+                            setShowPrizeModal(true);
+                          }
+                        }}
+                        style={{
+                          background: theme.colors.primaryFill,
+                          color: "#FDFBF7",
+                          border: "none",
+                          borderRadius: "7px",
+                          padding: "5px 9px",
+                          fontSize: "0.72rem",
+                          fontWeight: 800,
+                          cursor: "pointer",
+                        }}
+                      >
+                        📋 Copiar pedido
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await setPrizeDelivered(undelivered.ymKey, true);
+                          const fresh = await getAdminPrizeOverview();
+                          setPrizeOverview(fresh);
+                        } catch {
+                          alert("Erro ao marcar prêmio como entregue.");
+                        }
+                      }}
+                      style={{
+                        background: "#166534",
+                        color: "#fff",
+                        border: "none",
+                        borderRadius: "7px",
+                        padding: "5px 10px",
+                        fontSize: "0.73rem",
+                        fontWeight: 800,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Entregue ✅
+                    </button>
+                  </div>
                 </div>
               );
             })}
