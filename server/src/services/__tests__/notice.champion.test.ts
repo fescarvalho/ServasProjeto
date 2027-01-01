@@ -41,7 +41,7 @@ function makeResolution(
 
 describe("notice.service — Destaque do Mês e desempate", () => {
     describe("buildMonthlyChampionNoticeText", () => {
-        it("detalha presenças no altar e pontos no quiz quando há pontos de quiz", () => {
+        it("detalha presenças no altar e pontos no quiz em linhas separadas quando há pontos de quiz", () => {
             const text = buildMonthlyChampionNoticeText({
                 championName: "Philippe",
                 monthName: "Dezembro",
@@ -51,15 +51,14 @@ describe("notice.service — Destaque do Mês e desempate", () => {
                 totalScore: 34,
             });
 
-            expect(text).toContain("Destaque do mês de Dezembro");
-            expect(text).toContain("Parabéns, Philippe!");
-            expect(text).toContain("13 presenças no altar (20 pts)");
-            expect(text).toContain("Quiz: 14 pts");
-            expect(text).toContain("Total: 34 pontos");
+            expect(text).toContain("🏆 Parabéns, Philippe!\nDestaque do mês de Dezembro");
+            expect(text).toContain("⛪ Presenças no altar: 13 (20 pts)");
+            expect(text).toContain("🎓 Pontos no quiz: 14 pts");
+            expect(text).toContain("⭐ Total: 34 pontos");
             expect(text).not.toContain("Critério de desempate");
         });
 
-        it("inclui linha explicativa quando há critério de desempate", () => {
+        it("inclui bloco explicativo quando há critério de desempate", () => {
             const text = buildMonthlyChampionNoticeText({
                 championName: "Philippe",
                 monthName: "Dezembro",
@@ -67,10 +66,10 @@ describe("notice.service — Destaque do Mês e desempate", () => {
                 massScore: 20,
                 quizPoints: 14,
                 totalScore: 34,
-                tiebreakerNote: "⚖️ Critério de desempate (empate em 34 pts com André): mais presenças no altar (13 × 11).",
+                tiebreakerNote: "⚖️ Critério de desempate:\nEmpate em 34 pts com André — mais presenças no altar (13 × 11).",
             });
 
-            expect(text).toContain("⚖️ Critério de desempate (empate em 34 pts com André): mais presenças no altar (13 × 11).");
+            expect(text).toContain("⚖️ Critério de desempate:\nEmpate em 34 pts com André — mais presenças no altar (13 × 11).");
         });
 
         it("omite o bloco de quiz quando quizPoints é 0 e respeita singular", () => {
@@ -84,9 +83,9 @@ describe("notice.service — Destaque do Mês e desempate", () => {
             });
 
             expect(text).toContain("Destaque do mês de Janeiro");
-            expect(text).toContain("1 presença no altar");
-            expect(text).toContain("Total: 1 ponto");
-            expect(text).not.toContain("Quiz:");
+            expect(text).toContain("⛪ Presenças no altar: 1");
+            expect(text).toContain("⭐ Total: 1 ponto");
+            expect(text).not.toContain("Pontos no quiz:");
         });
     });
 
@@ -103,7 +102,7 @@ describe("notice.service — Destaque do Mês e desempate", () => {
             const second = makeCandidate({ userId: "u2", name: "André", score: 34, totalPresences: 11 });
             const note = explainMonthlyTiebreaker(makeResolution(winner, [winner, second]));
             expect(note).toBe(
-                "⚖️ Critério de desempate (empate em 34 pts com André): mais presenças no altar (13 × 11)."
+                "⚖️ Critério de desempate:\nEmpate em 34 pts com André — mais presenças no altar (13 × 11)."
             );
         });
 
@@ -161,7 +160,7 @@ describe("notice.service — Destaque do Mês e desempate", () => {
                 }),
                 { u0: "Maria Clara" }
             );
-            expect(note).toContain("empate em 34 pts com Maria Clara");
+            expect(note).toContain("Empate em 34 pts com Maria Clara");
             expect(note).toContain("rodízio mensal");
         });
     });

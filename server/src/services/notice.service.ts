@@ -81,7 +81,7 @@ export function explainMonthlyTiebreaker(
             reason = "ordem alfabética após igualdade em todos os critérios";
         }
 
-        return `⚖️ Critério de desempate (empate em ${ptsLabel} com ${tiedNames}): ${reason}.`;
+        return `⚖️ Critério de desempate:\nEmpate em ${ptsLabel} com ${tiedNames} — ${reason}.`;
     }
 
     // Caso o único empate em pontos tenha sido com quem já venceu o mês anterior (regra de rodízio)
@@ -94,7 +94,7 @@ export function explainMonthlyTiebreaker(
             resolution.skippedPrevWinner.name
         );
         const ptsLabel = `${winner.score} ${winner.score === 1 ? "pt" : "pts"}`;
-        return `⚖️ Critério de desempate (empate em ${ptsLabel} com ${skippedName}): rodízio mensal (quem venceu o mês anterior não repete em meses consecutivos).`;
+        return `⚖️ Critério de desempate:\nEmpate em ${ptsLabel} com ${skippedName} — rodízio mensal (quem venceu o mês anterior não repete em meses consecutivos).`;
     }
 
     return null;
@@ -118,23 +118,27 @@ export function buildMonthlyChampionNoticeText(params: {
         totalScore,
         tiebreakerNote,
     } = params;
-    const presencesLabel = `${totalPresences} ${totalPresences === 1 ? "presença" : "presenças"} no altar`;
     const totalLabel = `${totalScore} ${totalScore === 1 ? "ponto" : "pontos"}`;
 
-    const breakdownLine =
+    const statsLines = [
         quizPoints > 0
-            ? `⛪ ${presencesLabel} (${massScore} ${massScore === 1 ? "pt" : "pts"}) • 🎓 Quiz: ${quizPoints} ${quizPoints === 1 ? "pt" : "pts"} • Total: ${totalLabel}.`
-            : `⛪ ${presencesLabel} • Total: ${totalLabel}.`;
+            ? `⛪ Presenças no altar: ${totalPresences} (${massScore} ${massScore === 1 ? "pt" : "pts"})`
+            : `⛪ Presenças no altar: ${totalPresences}`,
+    ];
+    if (quizPoints > 0) {
+        statsLines.push(`🎓 Pontos no quiz: ${quizPoints} ${quizPoints === 1 ? "pt" : "pts"}`);
+    }
+    statsLines.push(`⭐ Total: ${totalLabel}`);
 
-    const lines = [
-        `🏆 Parabéns, ${championName}! Destaque do mês de ${monthName}!`,
-        breakdownLine,
+    const sections = [
+        `🏆 Parabéns, ${championName}!\nDestaque do mês de ${monthName}`,
+        statsLines.join("\n"),
     ];
     if (tiebreakerNote) {
-        lines.push(tiebreakerNote);
+        sections.push(tiebreakerNote);
     }
-    lines.push(`Obrigado pelo zelo e dedicação no serviço ao Altar. Que Deus abençoe! ✨`);
-    return lines.join("\n");
+    sections.push(`Obrigado pelo zelo e dedicação no serviço ao Altar.\nQue Deus abençoe! ✨`);
+    return sections.join("\n\n");
 }
 
 /**
