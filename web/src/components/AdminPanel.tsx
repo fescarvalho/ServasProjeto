@@ -2603,7 +2603,8 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                   <div style={{ fontSize: "0.8rem", color: theme.colors.textMain, fontWeight: 700, flex: 1, minWidth: "180px" }}>
                     <div>
                       <span style={{ color: theme.colors.warningDark, fontWeight: 800 }}>[{monthLabel}]</span>{" "}
-                      <strong>{undelivered.winnerName}</strong> (Balão {undelivered.balloonIndex + 1}) →{" "}
+                      <strong>{undelivered.winnerName}</strong>
+                      {undelivered.balloonIndex >= 0 ? ` (Balão ${undelivered.balloonIndex + 1})` : ""} →{" "}
                       <span style={{ color: theme.colors.primary, fontWeight: 900 }}>{undelivered.prizeWon}</span>
                     </div>
                     {isRosary && (

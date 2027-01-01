@@ -410,7 +410,11 @@ export function WinnerModal({
                                 }}
                             >
                                 <Gift size={15} />
-                                <span>Balão {claim.balloonIndex + 1} Estourou! Seu Presente:</span>
+                                <span>
+                                    {claim.balloonIndex >= 0
+                                        ? `Balão ${claim.balloonIndex + 1} Estourou! Seu Presente:`
+                                        : "Presente Especial — Personalize seu Terço:"}
+                                </span>
                             </div>
                             <div
                                 style={{

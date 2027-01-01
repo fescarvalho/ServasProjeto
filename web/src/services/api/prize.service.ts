@@ -196,6 +196,16 @@ export async function deleteManualBalloonGrant(grantId: string): Promise<void> {
     await apiClient.delete(`/prizes/admin/grants/${encodeURIComponent(grantId)}`);
 }
 
+export async function sendDirectRosaryForm(data: {
+    userId: string;
+    year: number;
+    month: number;
+    customLabel?: string;
+}): Promise<PrizeClaimRecord> {
+    const res = await apiClient.post<PrizeClaimRecord>("/prizes/admin/rosary-form", data);
+    return res.data;
+}
+
 export async function startOrResetTestBalloon(): Promise<void> {
     await apiClient.post("/prizes/admin/test/start");
 }

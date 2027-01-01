@@ -18,5 +18,6 @@ router.post("/admin/test/start", authMiddleware, adminMiddleware, prizeControlle
 router.delete("/admin/test", authMiddleware, adminMiddleware, prizeController.clearTestBalloon);
 router.post("/admin/grants", authMiddleware, adminMiddleware, prizeController.createManualGrant);
 router.delete("/admin/grants/:grantId", authMiddleware, adminMiddleware, prizeController.deleteManualGrant);
+router.post("/admin/rosary-form", authMiddleware, adminMiddleware, prizeController.createDirectRosaryForm);
 
 export default router;

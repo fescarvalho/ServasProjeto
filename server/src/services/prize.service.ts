@@ -992,6 +992,70 @@ export async function removeManualBalloonGrant(grantId: string): Promise<void> {
 }
 
 /**
+ * Envia o formulário de personalização do Terço diretamente para um(a) servo(a) específico(a),
+ * sem precisar sortear entre os 10 balões (ex: vencedor de mês anterior que ganhará o Terço).
+ */
+export async function createDirectRosaryClaim(data: {
+    userId: string;
+    year: number;
+    month: number; // 0..11
+    customLabel?: string;
+}): Promise<PrizeClaimRecord> {
+    const user = await prisma.user.findUnique({
+        where: { id: data.userId },
+        select: { id: true, name: true, role: true },
+    });
+    if (!user || user.role === "INATIVO" || user.role === "ENCERRADO") {
+        throw new Error("Servo(a) não encontrado(a) ou inativo(a).");
+    }
+
+    const state = await getSystemPrizeState();
+    const label =
+        (data.customLabel || "").trim() ||
+        `${PT_MONTH_NAMES[data.month] || "Mês"}/${data.year}`;
+
+    // Evita duplicar se já existir um Terço não entregue para essa mesma pessoa no mesmo mês/ano
+    const existingUndelivered = Object.values(state.claims || {}).find(
+        (c) =>
+            c &&
+            c.ymKey !== TEST_CLAIM_KEY &&
+            c.winnerId === user.id &&
+            c.year === data.year &&
+            c.month === data.month &&
+            !c.delivered &&
+            isRosaryPrize(c.prizeWon)
+    );
+    if (existingUndelivered) {
+        return existingUndelivered;
+    }
+
+    const ymKey = `ROSARY-${data.year}-${String(data.month + 1).padStart(2, "0")}-${user.id.slice(0, 8)}-${Date.now().toString(36)}`;
+    const claim: PrizeClaimRecord = {
+        ymKey,
+        customLabel: label,
+        year: data.year,
+        month: data.month,
+        winnerId: user.id,
+        winnerName: user.name,
+        score: 0,
+        totalPresences: 0,
+        specialPresences: 0,
+        balloonIndex: -1, // Envio direto do formulário do Terço (sem balão)
+        prizeWon: "📿 Terço",
+        allBalloons: [],
+        claimedAt: new Date().toISOString(),
+        delivered: false,
+        deliveredAt: null,
+        skippedPrevWinnerName: null,
+        rosaryOrder: null,
+    };
+
+    state.claims[ymKey] = claim;
+    await saveSystemPrizeState(state);
+    return claim;
+}
+
+/**
  * Retorna visão completa de prêmios, último mês fechado e histórico de ganhadores para o Admin
  */
 export async function getAdminPrizeOverview() {

@@ -10,6 +10,7 @@ import {
     getAdminPrizeOverview,
     isRosaryPrize,
     PrizeClaimRecord,
+    sendDirectRosaryForm,
     setPrizeDelivered,
     startOrResetTestBalloon,
     updateBalloonPrizes,
@@ -28,17 +29,26 @@ const MONTHS = [
 
 const BALLOON_COUNT = 10;
 
+function getDefaultPrevMonthYear(): { month: number; year: number } {
+    const now = new Date();
+    const m = now.getMonth();
+    const y = now.getFullYear();
+    return m === 0 ? { month: 11, year: y - 1 } : { month: m - 1, year: y };
+}
+
 export function PrizeManagerModal({ onClose, onUpdated }: PrizeManagerModalProps) {
+    const defaultRef = getDefaultPrevMonthYear();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [granting, setGranting] = useState(false);
+    const [sendingRosaryForm, setSendingRosaryForm] = useState(false);
     const [togglingYm, setTogglingYm] = useState<string | null>(null);
     const [overview, setOverview] = useState<AdminPrizeOverview | null>(null);
     const [prizesList, setPrizesList] = useState<string[]>(Array(BALLOON_COUNT).fill(""));
     const [usersList, setUsersList] = useState<{ id: string; name: string }[]>([]);
     const [grantUserId, setGrantUserId] = useState("");
-    const [grantMonth, setGrantMonth] = useState(9); // Outubro padrão
-    const [grantYear, setGrantYear] = useState(2026);
+    const [grantMonth, setGrantMonth] = useState(defaultRef.month);
+    const [grantYear, setGrantYear] = useState(defaultRef.year);
     const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
     const [copiedYmKey, setCopiedYmKey] = useState<string | null>(null);
 
@@ -146,6 +156,35 @@ export function PrizeManagerModal({ onClose, onUpdated }: PrizeManagerModalProps
             });
         } finally {
             setGranting(false);
+        }
+    };
+
+    const handleSendDirectRosaryForm = async () => {
+        if (!grantUserId) {
+            setFeedback({ type: "err", text: "Selecione o(a) servo(a) para enviar o formulário do terço." });
+            return;
+        }
+        try {
+            setSendingRosaryForm(true);
+            setFeedback(null);
+            const created = await sendDirectRosaryForm({
+                userId: grantUserId,
+                year: grantYear,
+                month: grantMonth,
+            });
+            setGrantUserId("");
+            setFeedback({
+                type: "ok",
+                text: `📿 Formulário de personalização do Terço liberado para ${created.winnerName} (${created.customLabel || `${MONTHS[created.month]}/${created.year}`})! Assim que abrir o app, aparecerá para preencher.`,
+            });
+            await loadData();
+        } catch (err: any) {
+            setFeedback({
+                type: "err",
+                text: err?.response?.data?.message || err?.response?.data?.error || "Erro ao liberar formulário do terço.",
+            });
+        } finally {
+            setSendingRosaryForm(false);
         }
     };
 
@@ -311,11 +350,11 @@ export function PrizeManagerModal({ onClose, onUpdated }: PrizeManagerModalProps
                                     }}
                                 >
                                     <div>
-                                        <div style={{ fontWeight: 800, fontSize: "0.9rem", color: "#4A3222" }}>
-                                            🎯 Disparar Balões p/ Servo(a) Específico(a)
+                                        <div style={{ fontWeight: 800, fontSize: "0.9rem", color: theme.colors.primary }}>
+                                            🎯 Disparar Balões ou Formulário do Terço
                                         </div>
-                                        <div style={{ fontSize: "0.75rem", color: "#785A3C", marginTop: "2px" }}>
-                                            Envie os 10 balõezinhos para vencedores de meses passados ou premiações avulsas.
+                                        <div style={{ fontSize: "0.75rem", color: theme.colors.textSecondary, marginTop: "2px" }}>
+                                            Envie os 10 balõezinhos ou libere diretamente o formulário de personalização do Terço para um(a) servo(a) específico(a).
                                         </div>
                                     </div>
 
@@ -358,26 +397,54 @@ export function PrizeManagerModal({ onClose, onUpdated }: PrizeManagerModalProps
                                             <option value={2027}>2027</option>
                                         </select>
 
-                                        <button
-                                            type="submit"
-                                            disabled={granting}
-                                            style={{
-                                                padding: "8px 14px",
-                                                borderRadius: "10px",
-                                                border: "none",
-                                                background: "#B45309",
-                                                color: "#FFFFFF",
-                                                fontWeight: 800,
-                                                fontSize: "0.8rem",
-                                                cursor: granting ? "not-allowed" : "pointer",
-                                                display: "inline-flex",
-                                                alignItems: "center",
-                                                gap: "6px",
-                                            }}
-                                        >
-                                            {granting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-                                            <span>Disparar Balões</span>
-                                        </button>
+                                        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", width: "100%" }}>
+                                            <button
+                                                type="submit"
+                                                disabled={granting || sendingRosaryForm}
+                                                style={{
+                                                    flex: "1 1 150px",
+                                                    padding: "8px 14px",
+                                                    borderRadius: "10px",
+                                                    border: "none",
+                                                    background: "#B45309",
+                                                    color: "#FFFFFF",
+                                                    fontWeight: 800,
+                                                    fontSize: "0.79rem",
+                                                    cursor: granting || sendingRosaryForm ? "not-allowed" : "pointer",
+                                                    display: "inline-flex",
+                                                    alignItems: "center",
+                                                    justifyContent: "center",
+                                                    gap: "6px",
+                                                }}
+                                            >
+                                                {granting ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
+                                                <span>Disparar Balões</span>
+                                            </button>
+
+                                            <button
+                                                type="button"
+                                                disabled={granting || sendingRosaryForm}
+                                                onClick={handleSendDirectRosaryForm}
+                                                style={{
+                                                    flex: "1 1 170px",
+                                                    padding: "8px 14px",
+                                                    borderRadius: "10px",
+                                                    border: "none",
+                                                    background: theme.colors.primaryFill,
+                                                    color: "#FDFBF7",
+                                                    fontWeight: 800,
+                                                    fontSize: "0.79rem",
+                                                    cursor: granting || sendingRosaryForm ? "not-allowed" : "pointer",
+                                                    display: "inline-flex",
+                                                    alignItems: "center",
+                                                    justifyContent: "center",
+                                                    gap: "6px",
+                                                }}
+                                            >
+                                                {sendingRosaryForm ? <Loader2 size={14} className="animate-spin" /> : <span>📿</span>}
+                                                <span>Enviar Form do Terço</span>
+                                            </button>
+                                        </div>
                                     </form>
 
                                     {pendingGrants.length > 0 && (
@@ -673,7 +740,10 @@ export function PrizeManagerModal({ onClose, onUpdated }: PrizeManagerModalProps
                                                         >
                                                             <div style={{ flex: 1, minWidth: "180px" }}>
                                                                 <div style={{ fontSize: "0.72rem", fontWeight: 800, color: theme.colors.secondary, textTransform: "uppercase" }}>
-                                                                    {periodLabel} • Balão {c.balloonIndex + 1}
+                                                                    {periodLabel} •{" "}
+                                                                    {c.balloonIndex >= 0
+                                                                        ? `Balão ${c.balloonIndex + 1}`
+                                                                        : "Envio direto"}
                                                                 </div>
                                                                 <div style={{ fontSize: "0.88rem", fontWeight: 800, color: theme.colors.primary }}>
                                                                     {c.winnerName}

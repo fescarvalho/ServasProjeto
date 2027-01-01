@@ -163,3 +163,22 @@ export async function deleteManualGrant(req: Request, res: Response) {
         return badRequest(res, err.message || "Erro ao cancelar disparo pendente");
     }
 }
+
+export async function createDirectRosaryForm(req: Request, res: Response) {
+    try {
+        const { userId, year, month, customLabel } = req.body || {};
+        if (!userId || typeof year !== "number" || typeof month !== "number") {
+            return badRequest(res, "Informe o(a) servo(a) e o mês de referência.");
+        }
+        const claim = await prizeService.createDirectRosaryClaim({
+            userId: String(userId),
+            year,
+            month,
+            customLabel: typeof customLabel === "string" ? customLabel : undefined,
+        });
+        return success(res, claim);
+    } catch (err: any) {
+        console.error("Create direct rosary form error:", err);
+        return badRequest(res, err.message || "Erro ao enviar formulário do terço para o(a) servo(a)");
+    }
+}

@@ -5,14 +5,18 @@ jest.mock("../../config/database", () => ({
             update: jest.fn(),
             create: jest.fn(),
         },
+        user: {
+            findUnique: jest.fn(),
+        },
     },
 }));
 
 import { prisma } from "../../config/database";
-import { isRosaryPrize, savePrizeRosaryOrder } from "../prize.service";
+import { createDirectRosaryClaim, isRosaryPrize, savePrizeRosaryOrder } from "../prize.service";
 
 const mockFindFirst = prisma.notice.findFirst as jest.Mock;
 const mockUpdate = prisma.notice.update as jest.Mock;
+const mockUserFindUnique = prisma.user.findUnique as jest.Mock;
 
 describe("prize.service — formulário de personalização do Terço", () => {
     beforeEach(() => {
@@ -160,6 +164,76 @@ describe("prize.service — formulário de personalização do Terço", () => {
                     metalFinish: "Dourado",
                 })
             ).rejects.toThrow("Informe qual nome");
+        });
+    });
+
+    describe("createDirectRosaryClaim", () => {
+        it("cria um envio direto do formulário do Terço para o servo escolhido", async () => {
+            mockUserFindUnique.mockResolvedValue({
+                id: "user-philippe",
+                name: "Philippe",
+                role: "USER",
+            });
+            mockFindFirst.mockResolvedValue({
+                id: "notice-1",
+                active: false,
+                text: `__SYS_PRIZE_STATE__:${JSON.stringify({ prizes: Array(10).fill("📿 Terço"), claims: {} })}`,
+            });
+            mockUpdate.mockResolvedValue({});
+
+            const claim = await createDirectRosaryClaim({
+                userId: "user-philippe",
+                year: 2026,
+                month: 11,
+            });
+
+            expect(claim.winnerId).toBe("user-philippe");
+            expect(claim.winnerName).toBe("Philippe");
+            expect(claim.prizeWon).toBe("📿 Terço");
+            expect(claim.balloonIndex).toBe(-1);
+            expect(claim.delivered).toBe(false);
+            expect(claim.customLabel).toBe("Dezembro/2026");
+            expect(mockUpdate).toHaveBeenCalledTimes(1);
+        });
+
+        it("evita duplicar se já houver um Terço não entregue para o mesmo servo e mês", async () => {
+            mockUserFindUnique.mockResolvedValue({
+                id: "user-philippe",
+                name: "Philippe",
+                role: "USER",
+            });
+            const existing = {
+                ymKey: "2026-12",
+                year: 2026,
+                month: 11,
+                winnerId: "user-philippe",
+                winnerName: "Philippe",
+                score: 20,
+                totalPresences: 10,
+                specialPresences: 4,
+                balloonIndex: 2,
+                prizeWon: "📿 Terço",
+                allBalloons: ["📿 Terço"],
+                claimedAt: "2027-01-01T10:00:00.000Z",
+                delivered: false,
+            };
+            mockFindFirst.mockResolvedValue({
+                id: "notice-1",
+                active: false,
+                text: `__SYS_PRIZE_STATE__:${JSON.stringify({
+                    prizes: Array(10).fill("📿 Terço"),
+                    claims: { "2026-12": existing },
+                })}`,
+            });
+
+            const returned = await createDirectRosaryClaim({
+                userId: "user-philippe",
+                year: 2026,
+                month: 11,
+            });
+
+            expect(returned.ymKey).toBe("2026-12");
+            expect(mockUpdate).not.toHaveBeenCalled();
         });
     });
 });
