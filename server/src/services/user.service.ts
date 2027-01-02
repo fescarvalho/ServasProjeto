@@ -199,6 +199,16 @@ export interface ScaleSuspension {
     createdAt?: string;
 }
 
+export interface ImageConsentRecord {
+    authorized: boolean;
+    guardianName: string;
+    respondedAt: string;
+    updatedAt?: string;
+    version: string;
+}
+
+export const IMAGE_CONSENT_VERSION = "2027-v1";
+
 export interface SystemUserMeta {
     genders: Record<string, "M" | "F">;
     unavailabilities: Record<string, UnavailabilityItem[]>;
@@ -206,6 +216,7 @@ export interface SystemUserMeta {
     suspensions?: Record<string, ScaleSuspension>;
     investitureDates?: Record<string, string>; // userId -> "YYYY-MM-DD"
     endedServiceAt?: Record<string, string>; // userId -> "YYYY-MM-DD"
+    imageConsents?: Record<string, ImageConsentRecord>;
 }
 
 export function getBrazilTodayStr(): string {
@@ -279,7 +290,7 @@ export function resolveUserGender(
 }
 
 /**
- * Lê os metadados persistidos (gênero, indisponibilidades e data de reativação)
+ * Lê os metadados persistidos (gênero, indisponibilidades, autorizações de imagem e data de reativação)
  */
 export async function getSystemUserMeta(): Promise<SystemUserMeta> {
     if (cachedUserMeta && Date.now() < cachedUserMetaExpiresAt) {
@@ -295,7 +306,7 @@ export async function getSystemUserMeta(): Promise<SystemUserMeta> {
         });
 
         if (!record) {
-            return { genders: {}, unavailabilities: {}, reactivatedAt: {}, suspensions: {}, investitureDates: {}, endedServiceAt: {} };
+            return { genders: {}, unavailabilities: {}, reactivatedAt: {}, suspensions: {}, investitureDates: {}, endedServiceAt: {}, imageConsents: {} };
         }
 
         const jsonStr = record.text.slice(META_PREFIX.length);
@@ -307,13 +318,14 @@ export async function getSystemUserMeta(): Promise<SystemUserMeta> {
             suspensions: parsed.suspensions || {},
             investitureDates: parsed.investitureDates || {},
             endedServiceAt: parsed.endedServiceAt || {},
+            imageConsents: parsed.imageConsents || {},
         };
         cachedUserMeta = result;
         cachedUserMetaExpiresAt = Date.now() + META_CACHE_TTL_MS;
         return result;
     } catch (err) {
         console.error("[UserMeta] Erro ao ler metadados:", err);
-        return { genders: {}, unavailabilities: {}, reactivatedAt: {}, suspensions: {}, investitureDates: {}, endedServiceAt: {} };
+        return { genders: {}, unavailabilities: {}, reactivatedAt: {}, suspensions: {}, investitureDates: {}, endedServiceAt: {}, imageConsents: {} };
     }
 }
 
@@ -499,6 +511,7 @@ export async function getUsersListFull() {
             gender: meta.genders[u.id] || null,
             unavailabilities: meta.unavailabilities[u.id] || [],
             suspension,
+            imageConsent: meta.imageConsents?.[u.id] || null,
             lastMassDate,
             firstLoginDate,
         };
@@ -864,10 +877,52 @@ export async function deleteUser(id: string) {
         if (meta.suspensions) delete meta.suspensions[id];
         if (meta.investitureDates) delete meta.investitureDates[id];
         if (meta.endedServiceAt) delete meta.endedServiceAt[id];
+        if (meta.imageConsents) delete meta.imageConsents[id];
         await saveSystemUserMeta(meta);
     } catch (e) {
         console.error("[UserMeta] Erro ao limpar metadados do usuário removido:", e);
     }
 
     return result;
+}
+
+/**
+ * Registra o aceite ou recusa do termo de autorização de uso de imagem (Instagram e aplicativo)
+ */
+export async function saveUserImageConsent(
+    userId: string,
+    data: { authorized: boolean; guardianName: string }
+): Promise<ImageConsentRecord> {
+    const cleanName = String(data.guardianName ?? "").trim().replace(/\s+/g, " ").slice(0, 120);
+    if (cleanName.length < 3) {
+        throw new Error("INVALID_GUARDIAN_NAME");
+    }
+
+    const meta = await getSystemUserMeta();
+    meta.imageConsents = meta.imageConsents || {};
+
+    const nowIso = new Date().toISOString();
+    const existing = meta.imageConsents[userId];
+    const record: ImageConsentRecord = {
+        authorized: Boolean(data.authorized),
+        guardianName: cleanName,
+        respondedAt: existing?.respondedAt || nowIso,
+        updatedAt: nowIso,
+        version: IMAGE_CONSENT_VERSION,
+    };
+
+    meta.imageConsents[userId] = record;
+    await saveSystemUserMeta(meta);
+    return record;
+}
+
+/**
+ * Remove o registro de autorização de uso de imagem de um membro (para solicitar novo aceite)
+ */
+export async function clearUserImageConsent(userId: string): Promise<void> {
+    const meta = await getSystemUserMeta();
+    if (meta.imageConsents && meta.imageConsents[userId]) {
+        delete meta.imageConsents[userId];
+        await saveSystemUserMeta(meta);
+    }
 }
