@@ -180,6 +180,33 @@ export function ImageConsentModal({
                         </ul>
                     </div>
 
+                    <div
+                        style={{
+                            background: theme.colors.warningSoft,
+                            border: `1.5px solid ${theme.colors.warningBorder}`,
+                            borderRadius: "12px",
+                            padding: "10px 12px",
+                            fontSize: "0.76rem",
+                            color: theme.colors.textSecondary,
+                            lineHeight: 1.45,
+                        }}
+                    >
+                        <div style={{ fontWeight: 800, color: theme.colors.warningDark, marginBottom: "3px", fontSize: "0.78rem" }}>
+                            ⚖️ Por que pedimos esta assinatura? (LGPD — Lei nº 13.709/2018)
+                        </div>
+                        <div>
+                            De acordo com a{" "}
+                            <strong style={{ color: theme.colors.textMain }}>
+                                Lei Geral de Proteção de Dados (LGPD, art. 14)
+                            </strong>{" "}
+                            e o <strong style={{ color: theme.colors.textMain }}>ECA</strong>, o uso e a divulgação da imagem de crianças e adolescentes em redes sociais ou aplicativos exigem o{" "}
+                            <strong style={{ color: theme.colors.textMain }}>
+                                consentimento específico de pelo menos um dos pais ou responsável legal
+                            </strong>
+                            .
+                        </div>
+                    </div>
+
                     <div>
                         <label
                             htmlFor="image-consent-guardian"
