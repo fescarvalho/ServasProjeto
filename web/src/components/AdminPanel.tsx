@@ -105,6 +105,7 @@ const RankingModal = lazyWithRetry(() => import("./RankingModal").then((m) => ({
 const LoginLogs = lazyWithRetry(() => import("./LoginLogs").then((m) => ({ default: m.LoginLogs })));
 const ReminderModal = lazyWithRetry(() => import("./ReminderModal").then((m) => ({ default: m.ReminderModal })));
 const PrizeManagerModal = lazyWithRetry(() => import("./PrizeManagerModal").then((m) => ({ default: m.PrizeManagerModal })));
+const ImageConsentReportModal = lazyWithRetry(() => import("./ImageConsentReportModal").then((m) => ({ default: m.ImageConsentReportModal })));
 const ScaleRulesModal = lazyWithRetry(() => import("./ScaleRulesModal").then((m) => ({ default: m.ScaleRulesModal })));
 const TeamPhotosModal = lazyWithRetry(() => import("./TeamPhotosModal").then((m) => ({ default: m.TeamPhotosModal })));
 const AdminQuizManager = lazyWithRetry(() => import("./AdminQuizManager").then((m) => ({ default: m.AdminQuizManager })));
@@ -466,6 +467,7 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
   const [servaSortByDays, setServaSortByDays] = useState(false);
   const [unavModalServa, setUnavModalServa] = useState<{ name: string; items: UnavailabilityItem[] } | null>(null);
   const [showAllUnavModal, setShowAllUnavModal] = useState(false);
+  const [showImageConsentReport, setShowImageConsentReport] = useState(false);
   const [dismissedUnavBanner, setDismissedUnavBanner] = useState(false);
   const [suspensionsMap, setSuspensionsMap] = useState<Record<string, ScaleSuspension>>({});
   const [dismissedAbsenceBanner, setDismissedAbsenceBanner] = useState(false);
@@ -4072,6 +4074,32 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
               <Calendar size={13} />
               <span>Ausências ({Object.values(unavailabilitiesMap).reduce((sum, arr) => sum + arr.length, 0)})</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setShowImageConsentReport(true)}
+              style={{
+                padding: "6px 12px",
+                borderRadius: "8px",
+                border: `1px solid ${theme.colors.borderDark}`,
+                background: theme.colors.surfaceSubtle,
+                color: theme.colors.primary,
+                fontSize: "0.75rem",
+                fontWeight: 700,
+                whiteSpace: "nowrap",
+                cursor: "pointer",
+                textTransform: "none",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "4px",
+              }}
+              title="Ver autorizações de uso de imagem (Instagram e aplicativo)"
+            >
+              <Camera size={13} />
+              <span>
+                Uso de Imagem ({servasList.filter((s) => s.role !== "ADMIN" && s.role !== "INATIVO" && s.role !== "ENCERRADO" && !["teste@servas.com", "formacao@serva.com", "formacao2026@servos.com"].includes((s.email || "").toLowerCase()) && s.imageConsent?.authorized === true).length}/
+                {servasList.filter((s) => s.role !== "ADMIN" && s.role !== "INATIVO" && s.role !== "ENCERRADO" && !["teste@servas.com", "formacao@serva.com", "formacao2026@servos.com"].includes((s.email || "").toLowerCase())).length})
+              </span>
+            </button>
           </div>
 
           {/* LISTA DE MEMBROS EM CARDS RESPONSIVOS */}
@@ -4159,6 +4187,54 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
                             <span style={{ background: "#DCFCE7", color: "#166534", padding: "2px 7px", borderRadius: "6px", fontSize: "0.68rem", fontWeight: 700 }}>
                               Ativo(a)
                             </span>
+                          )}
+                          {!isOffDuty && serva.role !== "ADMIN" && (
+                            serva.imageConsent?.authorized === true ? (
+                              <span
+                                title={`Uso de imagem autorizado por ${serva.imageConsent.guardianName} em ${new Date(serva.imageConsent.respondedAt).toLocaleDateString("pt-BR")}`}
+                                style={{
+                                  background: theme.colors.successLight,
+                                  color: theme.colors.successDark,
+                                  border: `1px solid ${theme.colors.successBorder}`,
+                                  padding: "2px 7px",
+                                  borderRadius: "6px",
+                                  fontSize: "0.67rem",
+                                  fontWeight: 700,
+                                }}
+                              >
+                                📸 Imagem OK ({serva.imageConsent.guardianName.split(" ")[0]})
+                              </span>
+                            ) : serva.imageConsent?.authorized === false ? (
+                              <span
+                                title={`Uso de imagem NÃO autorizado por ${serva.imageConsent.guardianName} em ${new Date(serva.imageConsent.respondedAt).toLocaleDateString("pt-BR")}`}
+                                style={{
+                                  background: theme.colors.dangerLight,
+                                  color: theme.colors.dangerDark,
+                                  border: `1px solid ${theme.colors.danger}`,
+                                  padding: "2px 7px",
+                                  borderRadius: "6px",
+                                  fontSize: "0.67rem",
+                                  fontWeight: 800,
+                                }}
+                              >
+                                🚫 Sem uso de imagem
+                              </span>
+                            ) : (
+                              <span
+                                title="Aguardando responsável responder o termo de uso de imagem"
+                                style={{
+                                  background: theme.colors.warningLight,
+                                  color: theme.colors.warningDark,
+                                  border: `1px solid ${theme.colors.warningBorder}`,
+                                  padding: "2px 7px",
+                                  borderRadius: "6px",
+                                  fontSize: "0.67rem",
+                                  fontWeight: 700,
+                                }}
+                              >
+                                📸 Termo pendente
+                              </span>
+                            )
                           )}
                           {serva.birthDate && (
                             <span
@@ -4363,6 +4439,16 @@ export function AdminPanel({ masses, user, onUpdate, onLogout }: AdminPanelProps
             </Suspense>
           </div>
         </div>
+      )}
+      {/* MODAL DE AUTORIZAÇÕES DE USO DE IMAGEM */}
+      {showImageConsentReport && (
+        <Suspense fallback={null}>
+          <ImageConsentReportModal
+            servas={servasList}
+            onClose={() => setShowImageConsentReport(false)}
+            onRefresh={loadServas}
+          />
+        </Suspense>
       )}
       {/* MODAL DE AUSÊNCIAS REGISTRADAS */}
       {(unavModalServa || showAllUnavModal) && (

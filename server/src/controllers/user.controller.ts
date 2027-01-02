@@ -55,6 +55,7 @@ export async function getUserMeta(req: Request, res: Response) {
         }
         const mySuspension = req.userId ? activeSuspensions[req.userId] || null : null;
         const myInvestitureDate = req.userId ? meta.investitureDates?.[req.userId] || null : null;
+        const myImageConsent = req.userId ? meta.imageConsents?.[req.userId] || null : null;
 
         if (isAdmin) {
             return success(res, {
@@ -65,6 +66,8 @@ export async function getUserMeta(req: Request, res: Response) {
                 mySuspension,
                 investitureDates: meta.investitureDates || {},
                 myInvestitureDate,
+                imageConsents: meta.imageConsents || {},
+                myImageConsent,
                 shortNames: shortNamesData.byId,
                 shortNamesByFull: shortNamesData.byFullName,
             });
@@ -79,6 +82,7 @@ export async function getUserMeta(req: Request, res: Response) {
             mySuspension,
             investitureDates: meta.investitureDates || {},
             myInvestitureDate,
+            myImageConsent,
             shortNames: shortNamesData.byId,
             shortNamesByFull: shortNamesData.byFullName,
         });
@@ -252,5 +256,46 @@ export async function removeSuspension(req: Request, res: Response) {
     } catch (err) {
         console.error("Remove suspension error:", err);
         return error(res, "Erro ao remover suspensão");
+    }
+}
+
+/**
+ * Save or update image usage authorization consent for the authenticated user
+ */
+export async function saveMyImageConsent(req: Request, res: Response) {
+    try {
+        const userId = req.userId;
+        if (!userId) return badRequest(res, "Usuário não autenticado");
+
+        const { authorized, guardianName } = req.body || {};
+        if (typeof authorized !== "boolean") {
+            return badRequest(res, "Informe se autoriza ou não o uso de imagem.");
+        }
+
+        const record = await userService.saveUserImageConsent(userId, {
+            authorized,
+            guardianName: String(guardianName ?? ""),
+        });
+        return success(res, record);
+    } catch (err: any) {
+        if (err?.message === "INVALID_GUARDIAN_NAME") {
+            return badRequest(res, "Informe o nome completo do responsável (mínimo de 3 letras).");
+        }
+        console.error("Save image consent error:", err);
+        return error(res, "Erro ao salvar autorização de uso de imagem");
+    }
+}
+
+/**
+ * Clear image usage authorization for a user so the prompt appears again (admin only)
+ */
+export async function clearImageConsent(req: Request, res: Response) {
+    try {
+        const id = req.params.id as string;
+        await userService.clearUserImageConsent(id);
+        return success(res, { removed: true });
+    } catch (err) {
+        console.error("Clear image consent error:", err);
+        return error(res, "Erro ao resetar autorização de uso de imagem");
     }
 }

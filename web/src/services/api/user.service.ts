@@ -13,6 +13,14 @@ export interface ScaleSuspension {
     createdAt?: string;
 }
 
+export interface ImageConsentRecord {
+    authorized: boolean;
+    guardianName: string;
+    respondedAt: string;
+    updatedAt?: string;
+    version: string;
+}
+
 export interface ServaData {
     id: string;
     name: string;
@@ -25,6 +33,7 @@ export interface ServaData {
     gender?: "M" | "F" | null;
     unavailabilities?: UnavailabilityItem[];
     suspension?: ScaleSuspension | null;
+    imageConsent?: ImageConsentRecord | null;
     lastMassDate?: string | null;
     firstLoginDate?: string | null;
 }
@@ -37,6 +46,8 @@ export interface UserMetadataResponse {
     mySuspension?: ScaleSuspension | null;
     investitureDates?: Record<string, string>;
     myInvestitureDate?: string | null;
+    imageConsents?: Record<string, ImageConsentRecord>;
+    myImageConsent?: ImageConsentRecord | null;
     shortNames?: Record<string, string>;
     shortNamesByFull?: Record<string, string>;
 }
@@ -83,6 +94,24 @@ export async function addUnavailability(
 export async function removeUnavailability(key: string): Promise<UnavailabilityItem[]> {
     const response = await apiClient.delete<UnavailabilityItem[]>(`/users/unavailability/${encodeURIComponent(key)}`);
     return response.data;
+}
+
+/**
+ * Registra o aceite (ou recusa) do termo de autorização de uso de imagem do usuário autenticado
+ */
+export async function saveMyImageConsent(data: {
+    authorized: boolean;
+    guardianName: string;
+}): Promise<ImageConsentRecord> {
+    const response = await apiClient.put<ImageConsentRecord>("/users/image-consent", data);
+    return response.data;
+}
+
+/**
+ * Reseta a autorização de uso de imagem de um membro (admin only), fazendo o termo reaparecer ao abrir o app
+ */
+export async function clearUserImageConsent(id: string): Promise<void> {
+    await apiClient.delete(`/users/${id}/image-consent`);
 }
 
 /**

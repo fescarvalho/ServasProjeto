@@ -64,7 +64,8 @@ import {
   addUnavailability,
   removeUnavailability,
   UnavailabilityItem,
-  ScaleSuspension
+  ScaleSuspension,
+  ImageConsentRecord,
 } from "../services/api/user.service";
 import {
   getMyPendingPrize,
@@ -76,6 +77,7 @@ import { api } from "../services/api";
 import { quizService } from "../services/quizService";
 import * as swapRequestService from "../services/api/swap-request.service";
 import { CountdownTimer } from "./CountdownTimer";
+import { ImageConsentModal } from "./ImageConsentModal";
 import { ToastContainer, ConfirmModal, useToast } from "./Toast";
 import { theme } from "../theme/theme";
 import { calculateRanking, getMassPoints } from "../utils/ranking.utils";
@@ -293,9 +295,21 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
             }
           } catch { }
         }
+        if (meta && "myImageConsent" in meta) {
+          const consent = meta.myImageConsent || null;
+          setMyImageConsent(consent);
+          if (!consent && !hasAutoOpenedConsentRef.current) {
+            hasAutoOpenedConsentRef.current = true;
+            setShowImageConsentModal(true);
+          }
+        }
       })
       .catch(() => { });
   }, [user?.id]);
+
+  const [myImageConsent, setMyImageConsent] = useState<ImageConsentRecord | null | undefined>(undefined);
+  const [showImageConsentModal, setShowImageConsentModal] = useState(false);
+  const hasAutoOpenedConsentRef = useRef(false);
 
   const [, setShortNamesRev] = useState(0);
   registerUsersFromMasses(masses, [user]);
@@ -1490,6 +1504,23 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
             onClose={handleCloseWinnerModal}
           />
         )}
+        {showImageConsentModal && !showWinnerModal && (
+          <ImageConsentModal
+            userName={user.name}
+            initialConsent={myImageConsent ?? null}
+            onSaved={(saved) => {
+              setMyImageConsent(saved);
+              setShowImageConsentModal(false);
+              show(
+                saved.authorized
+                  ? "Autorização de uso de imagem registrada com sucesso!"
+                  : "Preferência registrada: uso de imagem não autorizado.",
+                "success"
+              );
+            }}
+            onLater={() => setShowImageConsentModal(false)}
+          />
+        )}
         {showTeamPhotos && (
           <TeamPhotosModal
             masses={masses}
@@ -2342,6 +2373,65 @@ export function UserPanel({ masses, user, onToggleSignup, onLogout, onUpdate }: 
           <Clock size={17} color="#B45309" style={{ flexShrink: 0 }} />
           <span>
             Hoje às <strong>{myEffectiveReleaseTime}</strong> abrem automaticamente as inscrições das escalas da semana!
+          </span>
+        </div>
+      )}
+
+      {/* BANNER DE AUTORIZAÇÃO DE USO DE IMAGEM PENDENTE */}
+      {myImageConsent === null && !showImageConsentModal && (
+        <div
+          className="no-print"
+          onClick={() => setShowImageConsentModal(true)}
+          style={{
+            margin: "12px 15px 0 15px",
+            padding: "12px 14px",
+            borderRadius: "14px",
+            background: theme.colors.surfaceSubtle,
+            border: `1.5px solid ${theme.colors.borderDark}`,
+            color: theme.colors.textMain,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "12px",
+            cursor: "pointer",
+            boxShadow: `0 4px 12px ${theme.colors.shadowBase}`,
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", minWidth: 0 }}>
+            <div
+              style={{
+                background: theme.colors.primaryFill,
+                color: "#E6C786",
+                padding: "8px",
+                borderRadius: "50%",
+                flexShrink: 0,
+                display: "flex",
+              }}
+            >
+              <Camera size={17} />
+            </div>
+            <div style={{ fontSize: "0.82rem", lineHeight: 1.35 }}>
+              <div style={{ fontWeight: 900, fontSize: "0.85rem", color: theme.colors.primary }}>
+                Autorização de Uso de Imagem pendente
+              </div>
+              <div style={{ fontSize: "0.74rem", fontWeight: 600, color: theme.colors.textSecondary }}>
+                Peça ao seu responsável para responder o aviso do Instagram e aplicativo.
+              </div>
+            </div>
+          </div>
+          <span
+            style={{
+              background: theme.colors.primaryFill,
+              color: "#FDFBF7",
+              padding: "6px 11px",
+              borderRadius: "999px",
+              fontSize: "0.74rem",
+              fontWeight: 800,
+              flexShrink: 0,
+              whiteSpace: "nowrap",
+            }}
+          >
+            Responder
           </span>
         </div>
       )}

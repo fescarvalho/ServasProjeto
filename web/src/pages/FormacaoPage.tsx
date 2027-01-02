@@ -1,7 +1,11 @@
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, Cross, CalendarDays, BookOpenText, LogOut, Shield, ShieldAlert } from 'lucide-react';
+import { Building2, Camera, Cross, CalendarDays, BookOpenText, LogOut, Shield, ShieldAlert } from 'lucide-react';
 import { UserData } from '../types/types';
 import { ThemeToggle } from '../components/ThemeToggle';
+import { ImageConsentModal } from '../components/ImageConsentModal';
+import { getUserMetadata, ImageConsentRecord } from '../services/api/user.service';
+import { theme } from '../theme/theme';
 import './FormacaoPage.css';
 
 interface Module {
@@ -63,9 +67,51 @@ interface FormacaoPageProps {
 
 export function FormacaoPage({ user, onLogout }: FormacaoPageProps) {
   const navigate = useNavigate();
+  const [myImageConsent, setMyImageConsent] = useState<ImageConsentRecord | null | undefined>(undefined);
+  const [showImageConsentModal, setShowImageConsentModal] = useState(false);
+  const hasAutoOpenedConsentRef = useRef(false);
+
+  useEffect(() => {
+    if (!user || user.role === 'ADMIN') {
+      setMyImageConsent(undefined);
+      return;
+    }
+    let cancelled = false;
+    hasAutoOpenedConsentRef.current = false;
+
+    getUserMetadata()
+      .then((meta) => {
+        if (cancelled) return;
+        if (meta && 'myImageConsent' in meta) {
+          const consent = meta.myImageConsent || null;
+          setMyImageConsent(consent);
+          if (!consent && !hasAutoOpenedConsentRef.current) {
+            hasAutoOpenedConsentRef.current = true;
+            setShowImageConsentModal(true);
+          }
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, user?.role]);
 
   return (
     <div className="formacao-container">
+      {user && showImageConsentModal && (
+        <ImageConsentModal
+          userName={user.name}
+          initialConsent={myImageConsent ?? null}
+          onSaved={(saved) => {
+            setMyImageConsent(saved);
+            setShowImageConsentModal(false);
+          }}
+          onLater={() => setShowImageConsentModal(false)}
+        />
+      )}
+
       <div className="formacao-topbar">
         <div className="formacao-brand">
           <Cross size={22} color="var(--color-primary)" />
@@ -81,6 +127,47 @@ export function FormacaoPage({ user, onLogout }: FormacaoPageProps) {
           )}
         </div>
       </div>
+
+      {user && user.role !== 'ADMIN' && myImageConsent === null && !showImageConsentModal && (
+        <div
+          onClick={() => setShowImageConsentModal(true)}
+          style={{
+            margin: '0 0 14px 0',
+            padding: '12px 14px',
+            borderRadius: '12px',
+            background: theme.colors.surfaceSubtle,
+            border: `1.5px solid ${theme.colors.borderDark}`,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+            cursor: 'pointer',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '9px', minWidth: 0 }}>
+            <Camera size={18} color={theme.colors.secondary} style={{ flexShrink: 0 }} />
+            <div style={{ fontSize: '0.8rem', color: theme.colors.textMain, lineHeight: 1.35 }}>
+              <strong>Autorização de Uso de Imagem pendente</strong>
+              <div style={{ fontSize: '0.73rem', color: theme.colors.textSecondary }}>
+                Peça ao seu responsável para responder o termo do Instagram e aplicativo.
+              </div>
+            </div>
+          </div>
+          <span
+            style={{
+              background: theme.colors.primaryFill,
+              color: '#FDFBF7',
+              padding: '5px 10px',
+              borderRadius: '999px',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              flexShrink: 0,
+            }}
+          >
+            Responder
+          </span>
+        </div>
+      )}
 
       <div className="formacao-header">
         <h1 className="formacao-title">{user ? `Olá, ${user.name?.split(' ')[0]}` : 'Formação'}</h1>
